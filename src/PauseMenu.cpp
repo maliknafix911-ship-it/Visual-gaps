@@ -1,6 +1,5 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
-
 #include "VisualGapsSettings.hpp"
 
 using namespace geode::prelude;
@@ -22,7 +21,6 @@ class $modify(VisualGapsPauseLayer, PauseLayer) {
 
         auto menu = CCMenu::create();
         menu->addChild(button);
-
         menu->setPosition(
             ccp(winSize.width / 2, winSize.height / 2 - 90)
         );
@@ -34,9 +32,7 @@ class $modify(VisualGapsPauseLayer, PauseLayer) {
         auto popup = VisualGapsSettings::create();
 
         if (popup) {
-            CCDirector::sharedDirector()
-                ->getRunningScene()
-                ->addChild(popup, 100);
+            popup->show();
         }
     }
 };

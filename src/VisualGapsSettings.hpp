@@ -2,11 +2,10 @@
 
 #include <Geode/Geode.hpp>
 
-class VisualGapsSettings : public geode::Popup {
+class VisualGapsSettings : public geode::FLAlertLayer {
 public:
     static VisualGapsSettings* create();
 
-protected:
     bool init();
 
     void onToggle(CCObject* sender);

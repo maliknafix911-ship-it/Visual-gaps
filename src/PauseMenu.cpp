@@ -1,6 +1,6 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include "VisualGapsSettings.hpp"
 
 using namespace geode::prelude;
 
@@ -21,6 +21,7 @@ class $modify(VisualGapsPauseLayer, PauseLayer) {
 
         auto menu = CCMenu::create();
         menu->addChild(button);
+
         menu->setPosition(
             ccp(winSize.width / 2, winSize.height / 2 - 90)
         );
@@ -29,14 +30,10 @@ class $modify(VisualGapsPauseLayer, PauseLayer) {
     }
 
     void onVisualGaps(CCObject*) {
-        FLAlertLayer::create(
-            "Visual Gaps",
-            "Settings menu is being developed!\n\n"
-            "Projection controls\n"
-            "Macro recording\n"
-            "Macro playback\n"
-            "Click timing analysis",
-            "OK"
-        )->show();
+        auto popup = VisualGapsSettings::create();
+
+        if (popup) {
+            popup->show();
+        }
     }
 };

@@ -41,14 +41,12 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
     };
 
     void buildSpatialGrid() {
-        auto& grid = m_fields->m_spatialGrid;
-        grid.clear();
+        m_fields->m_spatialGrid.clear();
         CCArrayExt<GameObject*> objects = m_objects;
         for (auto* obj : objects) {
             if (!obj) continue;
             bool isRelevant = (obj->m_objectType == GameObjectType::Hazard ||
                                obj->m_objectType == GameObjectType::Solid ||
-                               obj->m_objectType == GameObjectType::Slope ||
                                obj->m_objectID == 660 || obj->m_objectID == 12 ||
                                obj->m_objectID == 11 || obj->m_objectID == 10);
             if (isRelevant) {
@@ -57,7 +55,7 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
                 int endChunk   = static_cast<int>(std::floor(r.getMaxX() / 100.0f));
 
                 for (int c = startChunk; c <= endChunk; ++c) {
-                    grid[c].push_back({ r, obj->m_objectType, obj->m_objectID });
+                    m_fields->m_spatialGrid[c].push_back({ r, obj->m_objectType, obj->m_objectID });
                 }
             }
         }
@@ -127,8 +125,7 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
 
     void computeFrameGaps(int totalTicks) {
         buildSpatialGrid();
-        auto& slices = m_fields->m_safeSlices;
-        slices.clear();
+        m_fields->m_safeSlices.clear();
 
         const float dt = 1.0f / 240.0f;
         std::vector<std::vector<SimState>> timeline(totalTicks);
@@ -144,7 +141,7 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
         // 1. Forward Pass
         for (int t = 0; t < totalTicks - 1; ++t) {
             std::unordered_map<uint64_t, int> bucketToIndex;
-            for (int i = 0; i < timeline[t].size(); ++i) {
+            for (size_t i = 0; i < timeline[t].size(); ++i) {
                 for (bool holding : { false, true }) {
                     SimState next = timeline[t][i];
                     if (!stepPhysics(next, holding, dt)) continue;
@@ -152,12 +149,12 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
                     uint64_t key = makeBucketKey(next);
                     auto it = bucketToIndex.find(key);
                     if (it == bucketToIndex.end()) {
-                        next.parents.push_back(i);
+                        next.parents.push_back(static_cast<int>(i));
                         int newIdx = static_cast<int>(timeline[t + 1].size());
                         timeline[t + 1].push_back(next);
                         bucketToIndex[key] = newIdx;
                     } else {
-                        timeline[t + 1][it->second].parents.push_back(i);
+                        timeline[t + 1][it->second].parents.push_back(static_cast<int>(i));
                     }
                 }
             }
@@ -190,7 +187,7 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
                 slice.maxY = std::max(slice.maxY, s.y + radius);
                 slice.hasSafePath = true;
             }
-            if (slice.hasSafePath) slices.push_back(slice);
+            if (slice.hasSafePath) m_fields->m_safeSlices.push_back(slice);
         }
     }
 
@@ -201,19 +198,18 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
 
     void update(float dt) {
         PlayLayer::update(dt);
-        auto& f = m_fields;
 
-        if (!f->m_gapNode) {
-            f->m_gapNode = CCDrawNode::create();
-            m_objectLayer->addChild(f->m_gapNode, 999);
+        if (!m_fields->m_gapNode) {
+            m_fields->m_gapNode = CCDrawNode::create();
+            m_objectLayer->addChild(m_fields->m_gapNode, 999);
         }
 
-        f->m_gapNode->clear();
+        m_fields->m_gapNode->clear();
 
         // Draw Green Safe-Zone Ribbon
-        for (size_t i = 0; i + 1 < f->m_safeSlices.size(); ++i) {
-            const auto& s1 = f->m_safeSlices[i];
-            const auto& s2 = f->m_safeSlices[i + 1];
+        for (size_t i = 0; i + 1 < m_fields->m_safeSlices.size(); ++i) {
+            const auto& s1 = m_fields->m_safeSlices[i];
+            const auto& s2 = m_fields->m_safeSlices[i + 1];
 
             CCPoint quad[4] = {
                 ccp(s1.x, s1.minY),
@@ -221,27 +217,27 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
                 ccp(s2.x, s2.maxY),
                 ccp(s2.x, s2.minY)
             };
-            f->m_gapNode->drawPolygon(quad, 4, ccc4f(0.45f, 0.85f, 0.45f, 0.85f), 0.f, ccc4f(0, 0, 0, 0));
-            f->m_gapNode->drawSegment(ccp(s1.x, s1.maxY), ccp(s2.x, s2.maxY), 1.f, ccc4f(0.15f, 0.45f, 0.15f, 1.f));
-            f->m_gapNode->drawSegment(ccp(s1.x, s1.minY), ccp(s2.x, s2.minY), 1.f, ccc4f(0.15f, 0.45f, 0.15f, 1.f));
+            m_fields->m_gapNode->drawPolygon(quad, 4, ccc4f(0.45f, 0.85f, 0.45f, 0.85f), 0.f, ccc4f(0, 0, 0, 0));
+            m_fields->m_gapNode->drawSegment(ccp(s1.x, s1.maxY), ccp(s2.x, s2.maxY), 1.f, ccc4f(0.15f, 0.45f, 0.15f, 1.f));
+            m_fields->m_gapNode->drawSegment(ccp(s1.x, s1.minY), ccp(s2.x, s2.minY), 1.f, ccc4f(0.15f, 0.45f, 0.15f, 1.f));
         }
 
         // Draw Blue Player Trail & Current Hitbox
         if (m_player1) {
             CCRect pRect = m_player1->getObjectRect();
-            f->m_playerTrail.push_back(pRect);
-            if (f->m_playerTrail.size() > 150) f->m_playerTrail.pop_front();
+            m_fields->m_playerTrail.push_back(pRect);
+            if (m_fields->m_playerTrail.size() > 150) m_fields->m_playerTrail.pop_front();
 
-            for (size_t i = 0; i + 1 < f->m_playerTrail.size(); ++i) {
-                const auto& r1 = f->m_playerTrail[i];
-                const auto& r2 = f->m_playerTrail[i + 1];
+            for (size_t i = 0; i + 1 < m_fields->m_playerTrail.size(); ++i) {
+                const auto& r1 = m_fields->m_playerTrail[i];
+                const auto& r2 = m_fields->m_playerTrail[i + 1];
                 CCPoint trailQuad[4] = {
                     ccp(r1.getMinX(), r1.getMaxY()),
                     ccp(r2.getMinX(), r2.getMaxY()),
                     ccp(r2.getMaxX(), r2.getMinY()),
                     ccp(r1.getMaxX(), r1.getMinY())
                 };
-                f->m_gapNode->drawPolygon(trailQuad, 4, ccc4f(0.20f, 0.65f, 0.95f, 1.0f), 0.f, ccc4f(0, 0, 0, 0));
+                m_fields->m_gapNode->drawPolygon(trailQuad, 4, ccc4f(0.20f, 0.65f, 0.95f, 1.0f), 0.f, ccc4f(0, 0, 0, 0));
             }
 
             CCPoint curBox[4] = {
@@ -250,7 +246,7 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
                 ccp(pRect.getMaxX(), pRect.getMaxY()),
                 ccp(pRect.getMaxX(), pRect.getMinY())
             };
-            f->m_gapNode->drawPolygon(curBox, 4, ccc4f(0.35f, 0.60f, 0.90f, 0.85f), 1.5f, ccc4f(0.9f, 0.15f, 0.15f, 1.f));
+            m_fields->m_gapNode->drawPolygon(curBox, 4, ccc4f(0.35f, 0.60f, 0.90f, 0.85f), 1.5f, ccc4f(0.9f, 0.15f, 0.15f, 1.f));
         }
     }
 

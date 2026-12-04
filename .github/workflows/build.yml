@@ -1,3 +1,4 @@
+
 name: Build Android Geode Mod
 
 on:
@@ -8,13 +9,17 @@ on:
 
 jobs:
   build:
-    name: Build Android64
+    name: Build Android64 - GD 2.2081
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: geode-sdk/build-geode-mod-docker@main
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Android64 Geode Mod
+        uses: geode-sdk/build-geode-mod@main
         with:
-          target: android64
-          sdk: manual
-          upload: true
+          target: Android64
+          sdk: given
+          combine: true
           

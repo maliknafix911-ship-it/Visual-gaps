@@ -10,6 +10,11 @@ protected:
 
     void onToggle(cocos2d::CCObject* sender);
 
+    void onStartRecording(cocos2d::CCObject* sender);
+    void onStopRecording(cocos2d::CCObject* sender);
+    void onPlayMacro(cocos2d::CCObject* sender);
+    void onStopPlayback(cocos2d::CCObject* sender);
+
 public:
     static VisualGapsSettings* create();
 };

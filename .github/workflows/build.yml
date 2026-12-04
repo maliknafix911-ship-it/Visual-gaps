@@ -1,25 +1,30 @@
 
-name: Build Android Geode Mod
+name: Build Android64 - GD 2.2081
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - "**"
+      - main
 
 jobs:
   build:
-    name: Build Android64 - GD 2.2081
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build Android64 Geode Mod
+      - name: Build Geode Mod
+        id: build
         uses: geode-sdk/build-geode-mod@main
         with:
           target: Android64
           sdk: given
-          combine: true
+
+      - name: Upload Geode file
+        uses: actions/upload-artifact@v4
+        with:
+          name: Visual-Gaps-Android64
+          path: ${{ steps.build.outputs.build-output }}
           

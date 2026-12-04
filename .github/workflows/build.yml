@@ -11,12 +11,10 @@ jobs:
     name: Build Android64
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Build the mod
-        uses: geode-sdk/build-geode-mod-docker@main
+      - uses: actions/checkout@v4
+      - uses: geode-sdk/build-geode-mod-docker@main
         with:
           target: android64
+          sdk: manual
           upload: true
           

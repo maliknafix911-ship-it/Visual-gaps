@@ -8,5 +8,5 @@ public:
 
     bool init();
 
-    void onToggle(CCObject* sender);
+    void onToggle(cocos2d::CCObject* sender);
 };

@@ -92,7 +92,7 @@ bool VisualGapsSettings::init() {
     return true;
 }
 
-void VisualGapsSettings::onToggle(CCObject* sender) {
+void VisualGapsSettings::onToggle(cocos2d::CCObject* sender) {
     auto toggle = static_cast<CCMenuItemToggler*>(sender);
 
     const char* keys[] = {

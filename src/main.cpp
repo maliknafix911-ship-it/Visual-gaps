@@ -6,87 +6,167 @@ using namespace geode::prelude;
 
 class $modify(VisualGapsPlayLayer, PlayLayer) {
     struct Fields {
-        CCDrawNode* m_safeNode = nullptr;
-        CCDrawNode* m_hazardNode = nullptr;
-        CCDrawNode* m_pathNode = nullptr;
+        CCDrawNode* safeNode = nullptr;
+        CCDrawNode* hazardNode = nullptr;
+        CCDrawNode* playerNode = nullptr;
+        CCDrawNode* outlineNode = nullptr;
     };
 
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
         if (!PlayLayer::init(level, useReplay, dontCreateObjects))
             return false;
 
-        m_fields->m_safeNode = CCDrawNode::create();
-        m_fields->m_hazardNode = CCDrawNode::create();
-        m_fields->m_pathNode = CCDrawNode::create();
+        auto addLayer = [&](CCDrawNode*& node, int z) {
+            node = CCDrawNode::create();
+            node->setZOrder(z);
+            m_objectLayer->addChild(node);
+        };
 
-        m_objectLayer->addChild(m_fields->m_safeNode, 9997);
-        m_objectLayer->addChild(m_fields->m_hazardNode, 9998);
-        m_objectLayer->addChild(m_fields->m_pathNode, 9999);
+        addLayer(m_fields->safeNode, 9996);
+        addLayer(m_fields->hazardNode, 9997);
+        addLayer(m_fields->playerNode, 9998);
+        addLayer(m_fields->outlineNode, 9999);
 
         return true;
     }
 
-    void drawRect(
+    // Draw a polygon with a colored fill and outline.
+    void polygon(
         CCDrawNode* node,
-        CCRect rect,
-        ccColor4F color
+        CCPoint* points,
+        ccColor4F fill,
+        ccColor4F border,
+        float borderWidth = 1.5f
     ) {
-        CCPoint vertices[4] = {
-            ccp(rect.getMinX(), rect.getMinY()),
-            ccp(rect.getMinX(), rect.getMaxY()),
-            ccp(rect.getMaxX(), rect.getMaxY()),
-            ccp(rect.getMaxX(), rect.getMinY())
-        };
-
         node->drawPolygon(
-            vertices,
+            points,
             4,
-            color,
-            0.0f,
-            ccc4f(0, 0, 0, 0)
+            fill,
+            borderWidth,
+            border
         );
     }
 
-    void drawSafeArea() {
-        auto node = m_fields->m_safeNode;
-        node->clear();
-
-        auto director = CCDirector::sharedDirector();
-
-        CCPoint origin = director->getVisibleOrigin();
-        CCSize size = director->getVisibleSize();
-
-        CCPoint bottomLeft = m_objectLayer->convertToNodeSpace(origin);
-        CCPoint topRight = m_objectLayer->convertToNodeSpace(
-            ccp(origin.x + size.width, origin.y + size.height)
-        );
-
-        CCRect area(
-            bottomLeft.x,
-            bottomLeft.y,
-            topRight.x - bottomLeft.x,
-            topRight.y - bottomLeft.y
-        );
-
-        // Green = currently projected safe/passable space.
-        drawRect(
-            node,
-            area,
-            ccc4f(0.15f, 0.85f, 0.25f, 0.28f)
-        );
-    }
-
-    void drawHazards() {
-        auto node = m_fields->m_hazardNode;
-        node->clear();
-
-        if (!m_objects || !m_player1)
+    // Draw an expanded hazard collision region.
+    void drawHazard(GameObject* object) {
+        if (!object)
             return;
 
-        CCRect playerRect = m_player1->getObjectRect();
+        CCRect r = object->getObjectRect();
 
-        float paddingX = playerRect.size.width * 0.45f;
-        float paddingY = playerRect.size.height * 0.45f;
+        if (r.size.width <= 0 || r.size.height <= 0)
+            return;
+
+        if (!m_player1)
+            return;
+
+        CCRect player = m_player1->getObjectRect();
+
+        float px = player.size.width * 0.45f;
+        float py = player.size.height * 0.45f;
+
+        r.origin.x -= px;
+        r.origin.y -= py;
+        r.size.width += px * 2.0f;
+        r.size.height += py * 2.0f;
+
+        CCPoint points[4] = {
+            ccp(r.getMinX(), r.getMinY()),
+            ccp(r.getMinX(), r.getMaxY()),
+            ccp(r.getMaxX(), r.getMaxY()),
+            ccp(r.getMaxX(), r.getMinY())
+        };
+
+        polygon(
+            m_fields->hazardNode,
+            points,
+            ccc4f(1.0f, 0.05f, 0.08f, 0.48f),
+            ccc4f(1.0f, 0.25f, 0.25f, 0.95f),
+            2.0f
+        );
+    }
+
+    // Draw actual solid level objects as green reference areas.
+    void drawSafeObject(GameObject* object) {
+        if (!object)
+            return;
+
+        if (object->getType() != GameObjectType::Solid)
+            return;
+
+        CCRect r = object->getObjectRect();
+
+        CCPoint points[4] = {
+            ccp(r.getMinX(), r.getMinY()),
+            ccp(r.getMinX(), r.getMaxY()),
+            ccp(r.getMaxX(), r.getMaxY()),
+            ccp(r.getMaxX(), r.getMinY())
+        };
+
+        polygon(
+            m_fields->safeNode,
+            points,
+            ccc4f(0.10f, 0.95f, 0.25f, 0.20f),
+            ccc4f(0.25f, 1.0f, 0.35f, 0.85f),
+            1.5f
+        );
+    }
+
+    // Draw the player with high contrast.
+    void drawPlayer() {
+        if (!m_player1 || m_player1->m_isDead)
+            return;
+
+        CCRect r = m_player1->getObjectRect();
+
+        CCPoint points[4] = {
+            ccp(r.getMinX(), r.getMinY()),
+            ccp(r.getMinX(), r.getMaxY()),
+            ccp(r.getMaxX(), r.getMaxY()),
+            ccp(r.getMaxX(), r.getMinY())
+        };
+
+        // Dark outer outline.
+        polygon(
+            m_fields->outlineNode,
+            points,
+            ccc4f(0.0f, 0.0f, 0.0f, 0.0f),
+            ccc4f(0.02f, 0.05f, 0.18f, 1.0f),
+            7.0f
+        );
+
+        // White inner outline.
+        polygon(
+            m_fields->outlineNode,
+            points,
+            ccc4f(0.0f, 0.0f, 0.0f, 0.0f),
+            ccc4f(1.0f, 1.0f, 1.0f, 1.0f),
+            3.5f
+        );
+
+        // Bright cyan cube.
+        polygon(
+            m_fields->playerNode,
+            points,
+            ccc4f(0.0f, 0.75f, 1.0f, 0.95f),
+            ccc4f(0.0f, 0.85f, 1.0f, 1.0f),
+            1.0f
+        );
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+
+        if (!m_objectLayer || !m_player1)
+            return;
+
+        m_fields->safeNode->clear();
+        m_fields->hazardNode->clear();
+        m_fields->playerNode->clear();
+        m_fields->outlineNode->clear();
+
+        if (!m_objects)
+            return;
 
         for (unsigned int i = 0; i < m_objects->count(); i++) {
             auto object = typeinfo_cast<GameObject*>(
@@ -98,55 +178,17 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
             auto type = object->getType();
 
-            bool isHazard =
+            if (
                 type == GameObjectType::Hazard ||
-                type == GameObjectType::AnimatedHazard;
-
-            if (!isHazard)
-                continue;
-
-            CCRect rect = object->getObjectRect();
-
-            // Expand the hazard by the player's collision-box size.
-            // This shows danger before the player physically touches it.
-            rect.origin.x -= paddingX;
-            rect.origin.y -= paddingY;
-            rect.size.width += paddingX * 2.0f;
-            rect.size.height += paddingY * 2.0f;
-
-            drawRect(
-                node,
-                rect,
-                ccc4f(1.0f, 0.05f, 0.08f, 0.65f)
-            );
+                type == GameObjectType::AnimatedHazard
+            ) {
+                drawHazard(object);
+            }
+            else if (type == GameObjectType::Solid) {
+                drawSafeObject(object);
+            }
         }
-    }
 
-    void drawPlayerPath() {
-        auto node = m_fields->m_pathNode;
-        node->clear();
-
-        if (!m_player1 || m_player1->m_isDead)
-            return;
-
-        // Blue = player's current physical collision area.
-        CCRect playerRect = m_player1->getObjectRect();
-
-        drawRect(
-            node,
-            playerRect,
-            ccc4f(0.05f, 0.55f, 1.0f, 0.65f)
-        );
-    }
-
-    void postUpdate(float dt) {
-        PlayLayer::postUpdate(dt);
-
-        if (!m_objectLayer || !m_player1)
-            return;
-
-        drawSafeArea();
-        drawHazards();
-        drawPlayerPath();
+        drawPlayer();
     }
 };

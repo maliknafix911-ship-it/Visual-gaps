@@ -1,164 +1,194 @@
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <Geode/modify/GJBaseGameLayer.hpp>
 
 using namespace geode::prelude;
 
-class $modify(TrajectoryPlayLayer, PlayLayer) {
+class $modify(VisualGaps, PlayLayer) {
     struct Fields {
-        CCDrawNode* m_trajectoryNode = nullptr;
-        PlayerObject* m_simPlayerHold = nullptr;
-        PlayerObject* m_simPlayerRelease = nullptr;
-        bool m_isSimulating = false;
+        CCDrawNode* drawNode = nullptr;
+        PlayerObject* simulationPlayer = nullptr;
+        bool simulating = false;
     };
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
+    bool init(
+        GJGameLevel* level,
+        bool useReplay,
+        bool dontCreateObjects
+    ) {
         if (!PlayLayer::init(level, useReplay, dontCreateObjects))
             return false;
 
-        m_fields->m_trajectoryNode = CCDrawNode::create();
-        m_fields->m_trajectoryNode->setZOrder(1000);
-        m_objectLayer->addChild(m_fields->m_trajectoryNode);
+        m_fields->drawNode = CCDrawNode::create();
+        m_fields->drawNode->setZOrder(1000);
+        m_objectLayer->addChild(m_fields->drawNode);
 
-        m_fields->m_simPlayerHold =
+        m_fields->simulationPlayer =
             PlayerObject::create(1, 1, this, m_objectLayer, true);
 
-        m_fields->m_simPlayerHold->setVisible(false);
-        m_objectLayer->addChild(m_fields->m_simPlayerHold);
-
-        m_fields->m_simPlayerRelease =
-            PlayerObject::create(1, 1, this, m_objectLayer, true);
-
-        m_fields->m_simPlayerRelease->setVisible(false);
-        m_objectLayer->addChild(m_fields->m_simPlayerRelease);
+        m_fields->simulationPlayer->setVisible(false);
+        m_objectLayer->addChild(m_fields->simulationPlayer);
 
         return true;
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
-        if (
-            m_fields->m_isSimulating ||
-            player == m_fields->m_simPlayerHold ||
-            player == m_fields->m_simPlayerRelease
-        ) {
+        if (m_fields->simulating ||
+            player == m_fields->simulationPlayer) {
+
             if (player)
                 player->m_isDead = true;
+
             return;
         }
 
         PlayLayer::destroyPlayer(player, object);
     }
 
-    void copyPlayerState(PlayerObject* src, PlayerObject* dst) {
-        dst->setPosition(src->getPosition());
-        dst->m_position = src->m_position;
-        dst->setRotation(src->getRotation());
-        dst->setScale(src->getScale());
+    void copyState(PlayerObject* source, PlayerObject* target) {
+        target->setPosition(source->getPosition());
+        target->m_position = source->m_position;
+        target->setRotation(source->getRotation());
+        target->setScale(source->getScale());
 
-        dst->m_yVelocity = src->m_yVelocity;
-        dst->m_platformerXVelocity = src->m_platformerXVelocity;
-        dst->m_speedMultiplier = src->m_speedMultiplier;
-        dst->m_gravityMod = src->m_gravityMod;
-        dst->m_gravity = src->m_gravity;
+        target->m_yVelocity = source->m_yVelocity;
+        target->m_platformerXVelocity = source->m_platformerXVelocity;
+        target->m_speedMultiplier = source->m_speedMultiplier;
+        target->m_gravityMod = source->m_gravityMod;
+        target->m_gravity = source->m_gravity;
 
-        dst->m_isUpsideDown = src->m_isUpsideDown;
-        dst->m_isOnGround = src->m_isOnGround;
-        dst->m_isOnSlope = src->m_isOnSlope;
-        dst->m_wasOnSlope = src->m_wasOnSlope;
-        dst->m_slopeVelocity = src->m_slopeVelocity;
+        target->m_isUpsideDown = source->m_isUpsideDown;
+        target->m_isOnGround = source->m_isOnGround;
+        target->m_isOnSlope = source->m_isOnSlope;
+        target->m_wasOnSlope = source->m_wasOnSlope;
+        target->m_slopeVelocity = source->m_slopeVelocity;
 
-        dst->m_isShip = src->m_isShip;
-        dst->m_isBall = src->m_isBall;
-        dst->m_isBird = src->m_isBird;
-        dst->m_isDart = src->m_isDart;
-        dst->m_isRobot = src->m_isRobot;
-        dst->m_isSpider = src->m_isSpider;
-        dst->m_isSwing = src->m_isSwing;
-        dst->m_isPlatformer = src->m_isPlatformer;
-        dst->m_isDashing = src->m_isDashing;
-        dst->m_isGoingLeft = src->m_isGoingLeft;
-        dst->m_isSideways = src->m_isSideways;
+        target->m_isShip = source->m_isShip;
+        target->m_isBall = source->m_isBall;
+        target->m_isBird = source->m_isBird;
+        target->m_isDart = source->m_isDart;
+        target->m_isRobot = source->m_isRobot;
+        target->m_isSpider = source->m_isSpider;
+        target->m_isSwing = source->m_isSwing;
+        target->m_isPlatformer = source->m_isPlatformer;
+        target->m_isDashing = source->m_isDashing;
+        target->m_isGoingLeft = source->m_isGoingLeft;
+        target->m_isSideways = source->m_isSideways;
 
-        dst->m_vehicleSize = src->m_vehicleSize;
-        dst->m_playerSpeed = src->m_playerSpeed;
-        dst->m_isDead = false;
+        target->m_vehicleSize = source->m_vehicleSize;
+        target->m_playerSpeed = source->m_playerSpeed;
+        target->m_isDead = false;
     }
 
-    void simulatePath(
-        PlayerObject* simPlayer,
-        bool holding,
-        ccColor4F pathColor
-    ) {
-        copyPlayerState(m_player1, simPlayer);
+    void drawTrail(CCPoint from, CCPoint to) {
+        // Soft yellow glow
+        m_fields->drawNode->drawSegment(
+            from, to, 8.0f,
+            ccc4f(1.0f, 0.75f, 0.05f, 0.18f)
+        );
 
-        int jumpBtn = static_cast<int>(PlayerButton::Jump);
+        // Orange trail
+        m_fields->drawNode->drawSegment(
+            from, to, 5.0f,
+            ccc4f(1.0f, 0.35f, 0.02f, 0.55f)
+        );
+
+        // Red center
+        m_fields->drawNode->drawSegment(
+            from, to, 2.0f,
+            ccc4f(1.0f, 0.08f, 0.02f, 0.95f)
+        );
+    }
+
+    void drawPredictedPlayer(PlayerObject* player) {
+        CCRect rect = player->getObjectRect();
+
+        float size = std::max(rect.size.width, rect.size.height);
+        CCPoint center = ccp(rect.getMidX(), rect.getMidY());
+
+        float half = size * 0.5f;
+
+        CCPoint vertices[4] = {
+            ccp(center.x - half, center.y - half),
+            ccp(center.x - half, center.y + half),
+            ccp(center.x + half, center.y + half),
+            ccp(center.x + half, center.y - half)
+        };
+
+        // Blue predicted player box with red outline
+        m_fields->drawNode->drawPolygon(
+            vertices,
+            4,
+            ccc4f(0.0f, 0.75f, 1.0f, 0.65f),
+            2.5f,
+            ccc4f(1.0f, 0.15f, 0.12f, 0.95f)
+        );
+    }
+
+    void simulateTrajectory() {
+        if (!m_player1 || !m_fields->simulationPlayer)
+            return;
+
+        PlayerObject* sim = m_fields->simulationPlayer;
+
+        copyState(m_player1, sim);
+
+        int jumpButton = static_cast<int>(PlayerButton::Jump);
+
+        bool holding =
+            m_player1->m_holdingButtons[jumpButton];
 
         if (holding) {
-            simPlayer->pushButton(PlayerButton::Jump);
-            simPlayer->m_holdingButtons[jumpBtn] = true;
-        } else {
-            simPlayer->releaseButton(PlayerButton::Jump);
-            simPlayer->m_holdingButtons[jumpBtn] = false;
+            sim->pushButton(PlayerButton::Jump);
+            sim->m_holdingButtons[jumpButton] = true;
+        }
+        else {
+            sim->releaseButton(PlayerButton::Jump);
+            sim->m_holdingButtons[jumpButton] = false;
         }
 
         constexpr float dt = 1.0f / 240.0f;
-        constexpr int maxSteps = 180;
+        constexpr int steps = 120;
 
-        CCPoint previous = simPlayer->getPosition();
+        CCPoint previous = sim->getPosition();
 
-        m_fields->m_isSimulating = true;
+        m_fields->simulating = true;
 
-        for (int i = 0; i < maxSteps; ++i) {
-            simPlayer->m_holdingButtons[jumpBtn] = holding;
+        for (int i = 0; i < steps; ++i) {
+            sim->m_holdingButtons[jumpButton] = holding;
 
-            simPlayer->update(dt);
-            this->checkCollisions(simPlayer, dt, true);
+            sim->update(dt);
+            this->checkCollisions(sim, dt, true);
 
-            CCPoint current = simPlayer->getPosition();
+            CCPoint current = sim->getPosition();
 
-            m_fields->m_trajectoryNode->drawSegment(
-                previous,
-                current,
-                2.0f,
-                pathColor
-            );
+            drawTrail(previous, current);
 
             previous = current;
 
-            if (simPlayer->m_isDead) {
-                simPlayer->m_isDead = false;
+            if (sim->m_isDead)
                 break;
-            }
         }
 
-        m_fields->m_isSimulating = false;
+        m_fields->simulating = false;
+
+        if (sim->m_isDead)
+            sim->m_isDead = false;
+
+        drawPredictedPlayer(sim);
     }
 
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
 
-        if (
-            !m_fields->m_trajectoryNode ||
-            !m_player1 ||
-            m_player1->m_isDead
-        )
+        if (!m_fields->drawNode || !m_player1)
             return;
 
-        m_fields->m_trajectoryNode->clear();
+        m_fields->drawNode->clear();
 
-        // Green: Jump held
-        simulatePath(
-            m_fields->m_simPlayerHold,
-            true,
-            ccc4f(0.1f, 0.9f, 0.3f, 0.9f)
-        );
+        if (m_player1->m_isDead)
+            return;
 
-        // Blue: Jump released
-        simulatePath(
-            m_fields->m_simPlayerRelease,
-            false,
-            ccc4f(0.1f, 0.6f, 1.0f, 0.9f)
-        );
+        simulateTrajectory();
     }
 };

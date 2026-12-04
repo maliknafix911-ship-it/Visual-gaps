@@ -21,6 +21,7 @@ class $modify(VisualGapsPauseLayer, PauseLayer) {
 
         auto menu = CCMenu::create();
         menu->addChild(button);
+
         menu->setPosition(
             ccp(winSize.width / 2, winSize.height / 2 - 90)
         );

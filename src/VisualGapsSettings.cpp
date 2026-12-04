@@ -41,10 +41,7 @@ bool VisualGapsSettings::init() {
     m_mainLayer->addChild(menu);
 
     for (int i = 0; i < 4; i++) {
-        auto label = CCLabelBMFont::create(
-            names[i],
-            "bigFont.fnt"
-        );
+        auto label = CCLabelBMFont::create(names[i], "bigFont.fnt");
 
         if (label) {
             label->setScale(0.38f);
@@ -55,7 +52,6 @@ bool VisualGapsSettings::init() {
 
         auto offSprite =
             CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png");
-
         auto onSprite =
             CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png");
 
@@ -81,7 +77,6 @@ bool VisualGapsSettings::init() {
 
         toggle->toggle(enabled);
         toggle->setPosition(ccp(125, 65 - i * 45));
-
         menu->addChild(toggle);
     }
 

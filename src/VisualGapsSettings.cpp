@@ -15,14 +15,19 @@ VisualGapsSettings* VisualGapsSettings::create() {
 }
 
 bool VisualGapsSettings::init() {
-    if (!Popup::init(340.f, 260.f))
+    if (!FLAlertLayer::init(
+        nullptr,
+        "Visual Gaps Settings",
+        "Configure your projections and macros.",
+        "Close",
+        nullptr,
+        340.f,
+        false,
+        220.f,
+        1.f
+    )) {
         return false;
-
-    setTitle("Visual Gaps Settings");
-
-    auto menu = CCMenu::create();
-    menu->setPosition(CCPointZero);
-    addChild(menu);
+    }
 
     const char* names[] = {
         "Enable projections",
@@ -38,6 +43,10 @@ bool VisualGapsSettings::init() {
         "show-player-projection"
     };
 
+    auto menu = CCMenu::create();
+    menu->setPosition(CCPointZero);
+    m_mainLayer->addChild(menu);
+
     for (int i = 0; i < 4; i++) {
         auto label = CCLabelBMFont::create(
             names[i],
@@ -47,7 +56,7 @@ bool VisualGapsSettings::init() {
         label->setScale(0.38f);
         label->setAnchorPoint(ccp(0, 0.5f));
         label->setPosition(ccp(-125, 65 - i * 45));
-        addChild(label);
+        m_mainLayer->addChild(label);
 
         auto offSprite = CCSprite::createWithSpriteFrameName(
             "GJ_checkOff_001.png"

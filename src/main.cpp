@@ -46,11 +46,12 @@ class $modify(FrameGapPlayLayer, PlayLayer) {
         CCArrayExt<GameObject*> objects = m_objects;
         for (auto* obj : objects) {
             if (!obj) continue;
-            if (obj->m_objectType == GameObjectType::Hazard ||
-                obj->m_objectType == GameObjectType::Solid ||
-                obj->m_objectType == GameObjectType::Slope ||
-                obj->m_objectType == GameObjectType::Modifier) {
-
+            bool isRelevant = (obj->m_objectType == GameObjectType::Hazard ||
+                               obj->m_objectType == GameObjectType::Solid ||
+                               obj->m_objectType == GameObjectType::Slope ||
+                               obj->m_objectID == 660 || obj->m_objectID == 12 ||
+                               obj->m_objectID == 11 || obj->m_objectID == 10);
+            if (isRelevant) {
                 CCRect r = obj->getObjectRect();
                 int startChunk = static_cast<int>(std::floor(r.getMinX() / 100.0f));
                 int endChunk   = static_cast<int>(std::floor(r.getMaxX() / 100.0f));

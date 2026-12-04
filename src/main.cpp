@@ -2,115 +2,35 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 
-#include <algorithm>
-
 using namespace geode::prelude;
 
-class $modify(VisualGaps, PlayLayer) {
-
+class $modify(VisualGapsPlayLayer, PlayLayer) {
     struct Fields {
-        CCDrawNode* drawNode = nullptr;
-
-        PlayerObject* holdPlayer = nullptr;
-        PlayerObject* releasePlayer = nullptr;
-
-        GameObject* hitObject = nullptr;
-
-        bool simulating = false;
+        CCDrawNode* m_safeNode = nullptr;
+        CCDrawNode* m_hazardNode = nullptr;
+        CCDrawNode* m_pathNode = nullptr;
     };
 
-    bool init(
-        GJGameLevel* level,
-        bool useReplay,
-        bool dontCreateObjects
-    ) {
+    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
         if (!PlayLayer::init(level, useReplay, dontCreateObjects))
             return false;
 
-        m_fields->drawNode = CCDrawNode::create();
-        m_fields->drawNode->setZOrder(1000);
-        m_objectLayer->addChild(m_fields->drawNode);
+        m_fields->m_safeNode = CCDrawNode::create();
+        m_fields->m_hazardNode = CCDrawNode::create();
+        m_fields->m_pathNode = CCDrawNode::create();
 
-        m_fields->holdPlayer =
-            PlayerObject::create(1, 1, this, m_objectLayer, true);
-
-        m_fields->releasePlayer =
-            PlayerObject::create(1, 1, this, m_objectLayer, true);
-
-        m_fields->holdPlayer->setVisible(false);
-        m_fields->releasePlayer->setVisible(false);
-
-        m_objectLayer->addChild(m_fields->holdPlayer);
-        m_objectLayer->addChild(m_fields->releasePlayer);
+        m_objectLayer->addChild(m_fields->m_safeNode, 9997);
+        m_objectLayer->addChild(m_fields->m_hazardNode, 9998);
+        m_objectLayer->addChild(m_fields->m_pathNode, 9999);
 
         return true;
     }
 
-    void destroyPlayer(PlayerObject* player, GameObject* object) {
-
-        if (m_fields->simulating &&
-            (player == m_fields->holdPlayer ||
-             player == m_fields->releasePlayer)) {
-
-            m_fields->hitObject = object;
-
-            if (player)
-                player->m_isDead = true;
-
-            return;
-        }
-
-        PlayLayer::destroyPlayer(player, object);
-    }
-
-    void copyState(PlayerObject* src, PlayerObject* dst) {
-
-        dst->setPosition(src->getPosition());
-        dst->m_position = src->m_position;
-
-        dst->setRotation(src->getRotation());
-        dst->setScale(src->getScale());
-
-        dst->m_yVelocity = src->m_yVelocity;
-        dst->m_platformerXVelocity = src->m_platformerXVelocity;
-
-        dst->m_speedMultiplier = src->m_speedMultiplier;
-        dst->m_gravityMod = src->m_gravityMod;
-        dst->m_gravity = src->m_gravity;
-
-        dst->m_isUpsideDown = src->m_isUpsideDown;
-        dst->m_isOnGround = src->m_isOnGround;
-        dst->m_isOnSlope = src->m_isOnSlope;
-        dst->m_wasOnSlope = src->m_wasOnSlope;
-        dst->m_slopeVelocity = src->m_slopeVelocity;
-
-        dst->m_isShip = src->m_isShip;
-        dst->m_isBall = src->m_isBall;
-        dst->m_isBird = src->m_isBird;
-        dst->m_isDart = src->m_isDart;
-        dst->m_isRobot = src->m_isRobot;
-        dst->m_isSpider = src->m_isSpider;
-        dst->m_isSwing = src->m_isSwing;
-        dst->m_isPlatformer = src->m_isPlatformer;
-
-        dst->m_isDashing = src->m_isDashing;
-        dst->m_isGoingLeft = src->m_isGoingLeft;
-        dst->m_isSideways = src->m_isSideways;
-
-        dst->m_vehicleSize = src->m_vehicleSize;
-        dst->m_playerSpeed = src->m_playerSpeed;
-
-        dst->m_isDead = false;
-    }
-
-    void drawPlayerArea(
-        PlayerObject* player,
-        ccColor4F fill,
-        ccColor4F outline
+    void drawRect(
+        CCDrawNode* node,
+        CCRect rect,
+        ccColor4F color
     ) {
-
-        CCRect rect = player->getObjectRect();
-
         CCPoint vertices[4] = {
             ccp(rect.getMinX(), rect.getMinY()),
             ccp(rect.getMinX(), rect.getMaxY()),
@@ -118,144 +38,115 @@ class $modify(VisualGaps, PlayLayer) {
             ccp(rect.getMaxX(), rect.getMinY())
         };
 
-        m_fields->drawNode->drawPolygon(
+        node->drawPolygon(
             vertices,
             4,
-            fill,
-            0.8f,
-            outline
+            color,
+            0.0f,
+            ccc4f(0, 0, 0, 0)
         );
     }
 
-    void drawHazard(GameObject* object) {
+    void drawSafeArea() {
+        auto node = m_fields->m_safeNode;
+        node->clear();
 
-        if (!object)
-            return;
+        auto director = CCDirector::sharedDirector();
 
-        CCRect rect = object->getObjectRect();
+        CCPoint origin = director->getVisibleOrigin();
+        CCSize size = director->getVisibleSize();
 
-        constexpr float padding = 3.0f;
+        CCPoint bottomLeft = m_objectLayer->convertToNodeSpace(origin);
+        CCPoint topRight = m_objectLayer->convertToNodeSpace(
+            ccp(origin.x + size.width, origin.y + size.height)
+        );
 
-        CCPoint vertices[4] = {
-            ccp(rect.getMinX() - padding,
-                rect.getMinY() - padding),
+        CCRect area(
+            bottomLeft.x,
+            bottomLeft.y,
+            topRight.x - bottomLeft.x,
+            topRight.y - bottomLeft.y
+        );
 
-            ccp(rect.getMinX() - padding,
-                rect.getMaxY() + padding),
-
-            ccp(rect.getMaxX() + padding,
-                rect.getMaxY() + padding),
-
-            ccp(rect.getMaxX() + padding,
-                rect.getMinY() - padding)
-        };
-
-        m_fields->drawNode->drawPolygon(
-            vertices,
-            4,
-            ccc4f(1.0f, 0.02f, 0.04f, 0.55f),
-            2.0f,
-            ccc4f(1.0f, 0.08f, 0.08f, 0.95f)
+        // Green = currently projected safe/passable space.
+        drawRect(
+            node,
+            area,
+            ccc4f(0.15f, 0.85f, 0.25f, 0.28f)
         );
     }
 
-    void simulate(
-        PlayerObject* sim,
-        bool holding,
-        ccColor4F safeColor,
-        ccColor4F outlineColor
-    ) {
+    void drawHazards() {
+        auto node = m_fields->m_hazardNode;
+        node->clear();
 
-        if (!m_player1 || !sim)
+        if (!m_objects || !m_player1)
             return;
 
-        copyState(m_player1, sim);
+        CCRect playerRect = m_player1->getObjectRect();
 
-        m_fields->hitObject = nullptr;
+        float paddingX = playerRect.size.width * 0.45f;
+        float paddingY = playerRect.size.height * 0.45f;
 
-        const int jumpButton =
-            static_cast<int>(PlayerButton::Jump);
+        for (unsigned int i = 0; i < m_objects->count(); i++) {
+            auto object = typeinfo_cast<GameObject*>(
+                m_objects->objectAtIndex(i)
+            );
 
-        if (holding) {
-            sim->pushButton(PlayerButton::Jump);
-            sim->m_holdingButtons[jumpButton] = true;
-        }
-        else {
-            sim->releaseButton(PlayerButton::Jump);
-            sim->m_holdingButtons[jumpButton] = false;
-        }
+            if (!object || object->m_isDisabled)
+                continue;
 
-        constexpr float dt = 1.0f / 240.0f;
-        constexpr int maxSteps = 120;
+            auto type = object->getType();
 
-        m_fields->simulating = true;
+            bool isHazard =
+                type == GameObjectType::Hazard ||
+                type == GameObjectType::AnimatedHazard;
 
-        for (int i = 0; i < maxSteps; ++i) {
+            if (!isHazard)
+                continue;
 
-            sim->m_holdingButtons[jumpButton] = holding;
+            CCRect rect = object->getObjectRect();
 
-            sim->update(dt);
+            // Expand the hazard by the player's collision-box size.
+            // This shows danger before the player physically touches it.
+            rect.origin.x -= paddingX;
+            rect.origin.y -= paddingY;
+            rect.size.width += paddingX * 2.0f;
+            rect.size.height += paddingY * 2.0f;
 
-            // Run the actual Geometry Dash collision routine.
-            // ignoreDamage=false allows lethal collisions to be detected.
-            this->checkCollisions(sim, dt, false);
-
-            if (sim->m_isDead) {
-
-                // Highlight the object responsible for the collision.
-                if (m_fields->hitObject) {
-                    drawHazard(m_fields->hitObject);
-                }
-                else {
-                    drawPlayerArea(
-                        sim,
-                        ccc4f(1.0f, 0.0f, 0.0f, 0.55f),
-                        ccc4f(1.0f, 0.1f, 0.1f, 1.0f)
-                    );
-                }
-
-                break;
-            }
-
-            // Draw the predicted safe player region.
-            drawPlayerArea(
-                sim,
-                safeColor,
-                outlineColor
+            drawRect(
+                node,
+                rect,
+                ccc4f(1.0f, 0.05f, 0.08f, 0.65f)
             );
         }
+    }
 
-        m_fields->simulating = false;
+    void drawPlayerPath() {
+        auto node = m_fields->m_pathNode;
+        node->clear();
 
-        sim->m_isDead = false;
+        if (!m_player1 || m_player1->m_isDead)
+            return;
+
+        // Blue = player's current physical collision area.
+        CCRect playerRect = m_player1->getObjectRect();
+
+        drawRect(
+            node,
+            playerRect,
+            ccc4f(0.05f, 0.55f, 1.0f, 0.65f)
+        );
     }
 
     void postUpdate(float dt) {
-
         PlayLayer::postUpdate(dt);
 
-        if (!m_fields->drawNode || !m_player1)
+        if (!m_objectLayer || !m_player1)
             return;
 
-        m_fields->drawNode->clear();
-
-        if (m_player1->m_isDead)
-            return;
-
-        // GREEN: predicted movement while holding jump.
-        simulate(
-            m_fields->holdPlayer,
-            true,
-            ccc4f(0.15f, 0.9f, 0.25f, 0.22f),
-            ccc4f(0.1f, 0.8f, 0.2f, 0.8f)
-        );
-
-        // BLUE: predicted movement after releasing jump.
-        simulate(
-            m_fields->releasePlayer,
-            false,
-            ccc4f(0.05f, 0.45f, 1.0f, 0.22f),
-            ccc4f(0.05f, 0.3f, 1.0f, 0.85f)
-        );
+        drawSafeArea();
+        drawHazards();
+        drawPlayerPath();
     }
 };

@@ -10,7 +10,7 @@ jobs:
         id: build
         with:
           target: Android64
-          cmake-args: -DCMAKE_BUILD_PARALLEL_LEVEL=2
+          build-args: -- -j 1
       - uses: actions/upload-artifact@v4
         with:
           name: VisualGaps-Android

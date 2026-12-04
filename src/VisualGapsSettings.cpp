@@ -1,3 +1,4 @@
+
 #include "VisualGapsSettings.hpp"
 
 using namespace geode::prelude;
@@ -5,16 +6,20 @@ using namespace geode::prelude;
 VisualGapsSettings* VisualGapsSettings::create() {
     auto ret = new VisualGapsSettings();
 
-    if (ret && ret->init(340.f, 260.f)) {
+    if (ret && ret->init()) {
         ret->autorelease();
         return ret;
     }
 
-    CC_SAFE_DELETE(ret);
+    delete ret;
     return nullptr;
 }
 
-bool VisualGapsSettings::setup() {
+bool VisualGapsSettings::init() {
+    if (!Popup::init(340.f, 260.f)) {
+        return false;
+    }
+
     setTitle("Visual Gaps Settings");
 
     const char* names[] = {
@@ -36,17 +41,27 @@ bool VisualGapsSettings::setup() {
     m_mainLayer->addChild(menu);
 
     for (int i = 0; i < 4; i++) {
-        auto label = CCLabelBMFont::create(names[i], "bigFont.fnt");
-        label->setScale(0.38f);
-        label->setAnchorPoint(ccp(0, 0.5f));
-        label->setPosition(ccp(-125, 65 - i * 45));
-        m_mainLayer->addChild(label);
+        auto label = CCLabelBMFont::create(
+            names[i],
+            "bigFont.fnt"
+        );
 
-        auto offSprite = CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png");
-        auto onSprite = CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png");
+        if (label) {
+            label->setScale(0.38f);
+            label->setAnchorPoint(ccp(0, 0.5f));
+            label->setPosition(ccp(-125, 65 - i * 45));
+            m_mainLayer->addChild(label);
+        }
 
-        if (!offSprite || !onSprite)
+        auto offSprite =
+            CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png");
+
+        auto onSprite =
+            CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png");
+
+        if (!offSprite || !onSprite) {
             continue;
+        }
 
         auto toggle = CCMenuItemToggler::create(
             offSprite,
@@ -55,18 +70,25 @@ bool VisualGapsSettings::setup() {
             menu_selector(VisualGapsSettings::onToggle)
         );
 
+        if (!toggle) {
+            continue;
+        }
+
         toggle->setTag(i);
 
-        bool enabled = Mod::get()->getSavedValue<bool>(keys[i], true);
+        bool enabled =
+            Mod::get()->getSavedValue<bool>(keys[i], true);
+
         toggle->toggle(enabled);
         toggle->setPosition(ccp(125, 65 - i * 45));
+
         menu->addChild(toggle);
     }
 
     return true;
 }
 
-void VisualGapsSettings::onToggle(cocos2d::CCObject* sender) {
+void VisualGapsSettings::onToggle(CCObject* sender) {
     auto toggle = static_cast<CCMenuItemToggler*>(sender);
 
     const char* keys[] = {

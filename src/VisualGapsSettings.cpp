@@ -1,58 +1,105 @@
-#include <Geode/Geode.hpp>
+#include "VisualGapsSettings.hpp"
 
 using namespace geode::prelude;
 
-class VisualGapsSettings : public FLAlertLayer {
-public:
-    static VisualGapsSettings* create() {
-        auto ret = new VisualGapsSettings();
+VisualGapsSettings* VisualGapsSettings::create() {
+    auto ret = new VisualGapsSettings();
 
-        if (ret && ret->init()) {
-            ret->autorelease();
-            return ret;
-        }
-
-        CC_SAFE_DELETE(ret);
-        return nullptr;
+    if (ret && ret->init()) {
+        ret->autorelease();
+        return ret;
     }
 
-    bool init() {
-        if (!FLAlertLayer::init(
-            nullptr,
-            "Visual Gaps Settings",
-            "Close",
-            nullptr,
-            300.f
-        )) {
-            return false;
-        }
+    CC_SAFE_DELETE(ret);
+    return nullptr;
+}
 
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
+bool VisualGapsSettings::init() {
+    if (!Popup::init(340.f, 260.f))
+        return false;
 
+    setTitle("Visual Gaps Settings");
+
+    auto menu = CCMenu::create();
+    menu->setPosition(CCPointZero);
+    addChild(menu);
+
+    const char* names[] = {
+        "Enable projections",
+        "Show green safe zones",
+        "Show red lethal zones",
+        "Show blue player projection"
+    };
+
+    const char* keys[] = {
+        "enable-projections",
+        "show-safe-zones",
+        "show-lethal-zones",
+        "show-player-projection"
+    };
+
+    for (int i = 0; i < 4; i++) {
         auto label = CCLabelBMFont::create(
-            "Projection and Macro Settings",
-            "goldFont.fnt"
-        );
-
-        label->setScale(0.45f);
-        label->setPosition(
-            ccp(winSize.width / 2, winSize.height / 2 + 45)
-        );
-
-        m_mainLayer->addChild(label);
-
-        auto info = CCLabelBMFont::create(
-            "Settings controls are being developed!",
+            names[i],
             "bigFont.fnt"
         );
 
-        info->setScale(0.35f);
-        info->setPosition(
-            ccp(winSize.width / 2, winSize.height / 2)
+        label->setScale(0.38f);
+        label->setAnchorPoint(ccp(0, 0.5f));
+        label->setPosition(ccp(-125, 65 - i * 45));
+        addChild(label);
+
+        auto offSprite = CCSprite::createWithSpriteFrameName(
+            "GJ_checkOff_001.png"
         );
 
-        m_mainLayer->addChild(info);
+        auto onSprite = CCSprite::createWithSpriteFrameName(
+            "GJ_checkOn_001.png"
+        );
 
-        return true;
+        if (!offSprite || !onSprite)
+            continue;
+
+        auto toggle = CCMenuItemToggler::create(
+            offSprite,
+            onSprite,
+            this,
+            menu_selector(VisualGapsSettings::onToggle)
+        );
+
+        toggle->setTag(i);
+
+        bool enabled = Mod::get()->getSavedValue<bool>(
+            keys[i],
+            true
+        );
+
+        toggle->toggle(enabled);
+        toggle->setPosition(ccp(125, 65 - i * 45));
+
+        menu->addChild(toggle);
     }
-};
+
+    return true;
+}
+
+void VisualGapsSettings::onToggle(CCObject* sender) {
+    auto toggle = static_cast<CCMenuItemToggler*>(sender);
+
+    const char* keys[] = {
+        "enable-projections",
+        "show-safe-zones",
+        "show-lethal-zones",
+        "show-player-projection"
+    };
+
+    int index = toggle->getTag();
+
+    if (index < 0 || index >= 4)
+        return;
+
+    Mod::get()->setSavedValue<bool>(
+        keys[index],
+        toggle->isToggled()
+    );
+}

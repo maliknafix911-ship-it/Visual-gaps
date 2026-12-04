@@ -1,10 +1,13 @@
+
 #pragma once
 
 #include <Geode/Geode.hpp>
+#include <Geode/ui/Popup.hpp>
 
-class VisualGapsSettings : public geode::Popup<> {
+class VisualGapsSettings : public geode::Popup {
 protected:
-    bool setup() override;
+    bool init();
+
     void onToggle(cocos2d::CCObject* sender);
 
 public:

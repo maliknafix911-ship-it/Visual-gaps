@@ -1,20 +1,29 @@
 name: Build Android Geode Mod
-on: [push, workflow_dispatch]
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "**"
 
 jobs:
   build:
+    name: Build Android64
     runs-on: ubuntu-latest
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: "2"
     steps:
-      - uses: actions/checkout@v4
-      - uses: geode-sdk/build-geode-mod@main
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build the mod
         id: build
+        uses: geode-sdk/build-geode-mod@main
         with:
           target: Android64
-          configure-args: -DGEODE_DISABLE_PRECOMPILED_HEADERS=ON
-      - uses: actions/upload-artifact@v4
+          sdk: v5.11.2
+
+      - name: Upload .geode artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: VisualGaps-Android
+          name: Visual-gaps-android64
           path: ${{ steps.build.outputs.build-output }}
           

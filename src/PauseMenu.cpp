@@ -1,3 +1,4 @@
+
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include "VisualGapsSettings.hpp"
@@ -23,7 +24,7 @@ class $modify(VisualGapsPauseLayer, PauseLayer) {
         menu->addChild(button);
 
         menu->setPosition(
-            ccp(winSize.width / 2, winSize.height / 2 - 90)
+            ccp(55, winSize.height - 45)
         );
 
         this->addChild(menu, 100);

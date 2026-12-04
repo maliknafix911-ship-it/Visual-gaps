@@ -5,7 +5,6 @@
 
 using namespace geode::prelude;
 
-// Shared macro objects
 static MacroRecorder g_recorder;
 static MacroPlayer g_player;
 
@@ -30,6 +29,12 @@ bool VisualGapsSettings::init() {
 
     setTitle("Visual Gaps Settings");
 
+    auto menu = CCMenu::create();
+    menu->setPosition(
+        m_mainLayer->getContentSize() / 2
+    );
+    m_mainLayer->addChild(menu);
+
     const char* names[] = {
         "Enable projections",
         "Show green safe zones",
@@ -44,22 +49,20 @@ bool VisualGapsSettings::init() {
         "show-player-projection"
     };
 
-    // Projection settings
-    auto settingsMenu = CCMenu::create();
-    settingsMenu->setPosition(CCPointZero);
-    m_mainLayer->addChild(settingsMenu);
-
+    // Settings rows
     for (int i = 0; i < 4; i++) {
+        float y = 105.f - i * 38.f;
+
         auto label = CCLabelBMFont::create(
             names[i],
             "bigFont.fnt"
         );
 
         if (label) {
-            label->setScale(0.38f);
+            label->setScale(0.30f);
             label->setAnchorPoint(ccp(0, 0.5f));
-            label->setPosition(ccp(-125, 115 - i * 35));
-            m_mainLayer->addChild(label);
+            label->setPosition(ccp(-150.f, y));
+            menu->addChild(label);
         }
 
         auto offSprite =
@@ -84,26 +87,26 @@ bool VisualGapsSettings::init() {
         }
 
         toggle->setTag(i);
+        toggle->toggle(
+            Mod::get()->getSavedValue<bool>(keys[i], true)
+        );
 
-        bool enabled =
-            Mod::get()->getSavedValue<bool>(keys[i], true);
-
-        toggle->toggle(enabled);
-        toggle->setPosition(ccp(125, 115 - i * 35));
-
-        settingsMenu->addChild(toggle);
+        toggle->setPosition(ccp(130.f, y));
+        menu->addChild(toggle);
     }
 
-    // Macro controls
-    auto macroMenu = CCMenu::create();
-    macroMenu->setPosition(CCPointZero);
-    m_mainLayer->addChild(macroMenu);
+    // Macro buttons
+    auto addButton = [&](const char* name,
+                         SEL_MenuHandler callback,
+                         float x,
+                         float y) {
+        auto sprite = ButtonSprite::create(name);
 
-    auto addMacroButton = [&](const char* text,
-                              SEL_MenuHandler callback,
-                              float x,
-                              float y) {
-        auto sprite = ButtonSprite::create(text);
+        if (!sprite) {
+            return;
+        }
+
+        sprite->setScale(0.75f);
 
         auto button = CCMenuItemSpriteExtra::create(
             sprite,
@@ -113,32 +116,32 @@ bool VisualGapsSettings::init() {
 
         if (button) {
             button->setPosition(ccp(x, y));
-            macroMenu->addChild(button);
+            menu->addChild(button);
         }
     };
 
-    addMacroButton(
+    addButton(
         "Start Recording",
         menu_selector(VisualGapsSettings::onStartRecording),
-        -80, -75
+        -85.f, -75.f
     );
 
-    addMacroButton(
+    addButton(
         "Stop & Save",
         menu_selector(VisualGapsSettings::onStopRecording),
-        80, -75
+        85.f, -75.f
     );
 
-    addMacroButton(
+    addButton(
         "Play Macro",
         menu_selector(VisualGapsSettings::onPlayMacro),
-        -80, -125
+        -85.f, -125.f
     );
 
-    addMacroButton(
+    addButton(
         "Stop Playback",
         menu_selector(VisualGapsSettings::onStopPlayback),
-        80, -125
+        85.f, -125.f
     );
 
     return true;
@@ -192,7 +195,7 @@ void VisualGapsSettings::onPlayMacro(CCObject*) {
 
         FLAlertLayer::create(
             "Visual Gaps",
-            "Macro loaded. Playback input integration is not finished yet.",
+            "Macro loaded. Gameplay playback is not connected yet.",
             "OK"
         )->show();
     }
@@ -210,7 +213,7 @@ void VisualGapsSettings::onStopPlayback(CCObject*) {
 
     FLAlertLayer::create(
         "Visual Gaps",
-        "Macro playback stopped.",
+        "Playback stopped.",
         "OK"
     )->show();
 }

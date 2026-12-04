@@ -4,13 +4,14 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
     steps:
       - uses: actions/checkout@v4
       - uses: geode-sdk/build-geode-mod@main
         id: build
         with:
           target: Android64
-          build-args: -- -j 1
       - uses: actions/upload-artifact@v4
         with:
           name: VisualGaps-Android

@@ -12,6 +12,7 @@ jobs:
         id: build
         with:
           target: Android64
+          configure-args: -DGEODE_DISABLE_PRECOMPILED_HEADERS=ON
       - uses: actions/upload-artifact@v4
         with:
           name: VisualGaps-Android

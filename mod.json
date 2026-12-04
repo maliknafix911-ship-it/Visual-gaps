@@ -10,15 +10,3 @@
 	"developer": "maliknafix911",
 	"description": "Shows predicted hold and release player trajectories."
 }
-{
-	"geode": "v5.0.0",
-	"gd": {
-		"android": "2.2081",
-		"win": "2.2081"
-	},
-	"id": "maliknafix911.visual-gaps",
-	"name": "Visual Gaps",
-	"version": "v1.0.0",
-	"developer": "maliknafix911",
-	"description": "Shows predicted hold and release player trajectories."
-}

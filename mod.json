@@ -1,27 +1,12 @@
-name: Build Android Geode Mod
-
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - "**"
-
-jobs:
-  build:
-    name: Build Android64
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Build the mod
-        id: build
-        uses: geode-sdk/build-geode-mod@main
-        with:
-          target: Android64
-
-      - name: Upload .geode artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Visual-gaps-android64
-          path: ${{ steps.build.outputs.build-output }}
+{
+	"geode": "v5.0.0",
+	"gd": {
+		"android": "2.2081",
+		"win": "2.2081"
+	},
+	"id": "maliknafix911.visual-gaps",
+	"name": "Visual Gaps",
+	"version": "v1.0.0",
+	"developer": "maliknafix911",
+	"description": "Shows predicted hold and release player trajectories."
+}

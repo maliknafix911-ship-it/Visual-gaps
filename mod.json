@@ -12,3 +12,22 @@
 	"developer": "maliknafix911",
 	"description": "Frame Gaps safe-zone visualizer"
 }
+"settings": {
+    "enabled": {
+        "name": "Enable Show Trajectory",
+        "description": "Display predicted hold and release paths while playing.",
+        "type": "bool",
+        "default": true
+    },
+    "steps": {
+        "name": "Prediction Length",
+        "description": "How many physics ticks ahead to simulate.",
+        "type": "int",
+        "default": 90,
+        "min": 20,
+        "max": 240,
+        "control": {
+            "slider": true
+        }
+    }
+}

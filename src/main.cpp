@@ -1,257 +1,118 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <vector>
-#include <deque>
-#include <unordered_map>
-#include <cmath>
-#include <algorithm>
 
 using namespace geode::prelude;
 
-struct LevelObjectData {
-    CCRect rect;
-    GameObjectType type;
-    int objectID;
-};
-
-struct SimState {
-    float x, y;
-    float yVel;
-    int gamemode; // 0 = Cube, 4 = Wave
-    bool upsideDown;
-    bool isGrounded;
-    bool wasHolding;
-    std::vector<int> parents;
-    bool aliveToGoal = false;
-};
-
-struct FrameSlice {
-    float x;
-    float minY = 999999.f;
-    float maxY = -999999.f;
-    bool hasSafePath = false;
-};
-
-class $modify(FrameGapPlayLayer, PlayLayer) {
+class $modify(TrajectoryPlayLayer, PlayLayer) {
     struct Fields {
-        CCDrawNode* m_gapNode = nullptr;
-        std::vector<FrameSlice> m_safeSlices;
-        std::deque<CCRect> m_playerTrail;
-        std::unordered_map<int, std::vector<LevelObjectData>> m_spatialGrid;
+        CCDrawNode* m_trajectoryNode = nullptr;
+        PlayerObject* m_simPlayerHold = nullptr;
+        PlayerObject* m_simPlayerRelease = nullptr;
     };
 
-    void buildSpatialGrid() {
-        m_fields->m_spatialGrid.clear();
-        CCArrayExt<GameObject*> objects = m_objects;
-        for (auto* obj : objects) {
-            if (!obj) continue;
-            bool isRelevant = (obj->m_objectType == GameObjectType::Hazard ||
-                               obj->m_objectType == GameObjectType::Solid ||
-                               obj->m_objectID == 660 || obj->m_objectID == 12 ||
-                               obj->m_objectID == 11 || obj->m_objectID == 10);
-            if (isRelevant) {
-                CCRect r = obj->getObjectRect();
-                int startChunk = static_cast<int>(std::floor(r.getMinX() / 100.0f));
-                int endChunk   = static_cast<int>(std::floor(r.getMaxX() / 100.0f));
+    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
 
-                for (int c = startChunk; c <= endChunk; ++c) {
-                    m_fields->m_spatialGrid[c].push_back({ r, obj->m_objectType, obj->m_objectID });
-                }
-            }
-        }
-    }
+        // Create draw node inside the object layer so it moves with the camera
+        m_fields->m_trajectoryNode = CCDrawNode::create();
+        m_fields->m_trajectoryNode->setZOrder(1000);
+        m_objectLayer->addChild(m_fields->m_trajectoryNode);
 
-    uint64_t makeBucketKey(const SimState& s) {
-        uint64_t yBucket   = static_cast<uint64_t>(std::round(s.y * 4.0f)) & 0xFFFFF;
-        uint64_t velBucket = static_cast<uint64_t>(std::round((s.yVel + 500.f) * 2.0f)) & 0xFFFF;
-        uint64_t flags     = (s.gamemode & 0x7) | ((s.upsideDown ? 1 : 0) << 3) | ((s.isGrounded ? 1 : 0) << 4);
-        return (yBucket << 24) | (velBucket << 8) | flags;
-    }
+        // Create two invisible dummy players for physics simulation
+        m_fields->m_simPlayerHold = PlayerObject::create(1, 1, this, this, true);
+        m_fields->m_simPlayerHold->setVisible(false);
+        m_objectLayer->addChild(m_fields->m_simPlayerHold);
 
-    bool stepPhysics(SimState& s, bool holding, float dt) {
-        const float xSpeed = 311.58f;
-        const float gravDir = s.upsideDown ? -1.0f : 1.0f;
-
-        s.x += xSpeed * dt;
-
-        if (s.gamemode == 0) { // Cube
-            if (holding && s.isGrounded) {
-                s.yVel = 536.64f * gravDir;
-                s.isGrounded = false;
-            }
-            s.yVel -= 2793.8f * gravDir * dt;
-            s.y += s.yVel * dt;
-        } else if (s.gamemode == 4) { // Wave
-            float waveVel = (holding ? 311.58f : -311.58f) * gravDir;
-            s.y += waveVel * dt;
-            s.yVel = waveVel;
-        }
-
-        s.wasHolding = holding;
-
-        float radius = (s.gamemode == 4) ? 5.0f : 15.0f;
-        CCRect playerBox(s.x - radius, s.y - radius, radius * 2.f, radius * 2.f);
-
-        int chunk = static_cast<int>(std::floor(s.x / 100.0f));
-        for (const auto& obj : m_fields->m_spatialGrid[chunk]) {
-            if (!playerBox.intersectsRect(obj.rect)) continue;
-
-            if (obj.type == GameObjectType::Hazard) return false;
-            if (obj.type == GameObjectType::Solid) {
-                if (s.gamemode == 4) return false;
-                if (gravDir > 0 && s.yVel <= 0 && (playerBox.getMinY() >= obj.rect.getMaxY() - 6.0f)) {
-                    s.y = obj.rect.getMaxY() + radius;
-                    s.yVel = 0.0f;
-                    s.isGrounded = true;
-                } else {
-                    return false;
-                }
-            }
-            if (obj.objectID == 660) s.gamemode = 4;
-            if (obj.objectID == 12)  s.gamemode = 0;
-            if (obj.objectID == 11)  s.upsideDown = true;
-            if (obj.objectID == 10)  s.upsideDown = false;
-        }
-
-        if (s.y - radius <= 0.0f) {
-            if (s.gamemode == 4) return false;
-            s.y = radius;
-            s.yVel = 0.0f;
-            s.isGrounded = true;
-        }
+        m_fields->m_simPlayerRelease = PlayerObject::create(1, 1, this, this, true);
+        m_fields->m_simPlayerRelease->setVisible(false);
+        m_objectLayer->addChild(m_fields->m_simPlayerRelease);
 
         return true;
     }
 
-    void computeFrameGaps(int totalTicks) {
-        buildSpatialGrid();
-        m_fields->m_safeSlices.clear();
+    void copyPlayerState(PlayerObject* src, PlayerObject* dst) {
+        dst->setPosition(src->getPosition());
+        dst->setRotation(src->getRotation());
+        dst->setScale(src->getScale());
 
-        const float dt = 1.0f / 240.0f;
-        std::vector<std::vector<SimState>> timeline(totalTicks);
-
-        auto* p = m_player1;
-        if (!p) return;
-
-        timeline[0].push_back({
-            p->getPositionX(), p->getPositionY(), 0.0f,
-            p->m_isDart ? 4 : 0, p->m_isUpsideDown, p->m_isOnGround, false, {}, false
-        });
-
-        // 1. Forward Pass
-        for (int t = 0; t < totalTicks - 1; ++t) {
-            std::unordered_map<uint64_t, int> bucketToIndex;
-            for (size_t i = 0; i < timeline[t].size(); ++i) {
-                for (bool holding : { false, true }) {
-                    SimState next = timeline[t][i];
-                    if (!stepPhysics(next, holding, dt)) continue;
-
-                    uint64_t key = makeBucketKey(next);
-                    auto it = bucketToIndex.find(key);
-                    if (it == bucketToIndex.end()) {
-                        next.parents.push_back(static_cast<int>(i));
-                        int newIdx = static_cast<int>(timeline[t + 1].size());
-                        timeline[t + 1].push_back(next);
-                        bucketToIndex[key] = newIdx;
-                    } else {
-                        timeline[t + 1][it->second].parents.push_back(static_cast<int>(i));
-                    }
-                }
-            }
-            if (timeline[t + 1].empty()) break;
-        }
-
-        // 2. Backward Pass
-        int endTick = totalTicks - 1;
-        while (endTick > 0 && timeline[endTick].empty()) endTick--;
-
-        for (auto& state : timeline[endTick]) state.aliveToGoal = true;
-
-        for (int t = endTick; t > 0; --t) {
-            for (const auto& state : timeline[t]) {
-                if (!state.aliveToGoal) continue;
-                for (int parentIdx : state.parents) {
-                    timeline[t - 1][parentIdx].aliveToGoal = true;
-                }
-            }
-        }
-
-        // 3. Build Green Envelope Slices
-        for (int t = 0; t <= endTick; ++t) {
-            FrameSlice slice;
-            for (const auto& s : timeline[t]) {
-                if (!s.aliveToGoal) continue;
-                float radius = (s.gamemode == 4) ? 5.0f : 15.0f;
-                slice.x = s.x;
-                slice.minY = std::min(slice.minY, s.y - radius);
-                slice.maxY = std::max(slice.maxY, s.y + radius);
-                slice.hasSafePath = true;
-            }
-            if (slice.hasSafePath) m_fields->m_safeSlices.push_back(slice);
-        }
+        // Copy core physics velocities & states
+        dst->m_yVelocity = src->m_yVelocity;
+        dst->m_xVelocity = src->m_xVelocity;
+        dst->m_isUpsideDown = src->m_isUpsideDown;
+        dst->m_isOnGround = src->m_isOnGround;
+        dst->m_isShip = src->m_isShip;
+        dst->m_isBall = src->m_isBall;
+        dst->m_isBird = src->m_isBird;
+        dst->m_isDart = src->m_isDart;
+        dst->m_isRobot = src->m_isRobot;
+        dst->m_isSpider = src->m_isSpider;
+        dst->m_isSwing = src->m_isSwing;
+        dst->m_vehicleSize = src->m_vehicleSize;
+        dst->m_playerSpeed = src->m_playerSpeed;
     }
 
-    void setupHasCompleted() {
-        PlayLayer::setupHasCompleted();
-        computeFrameGaps(2400);
-    }
+    void simulatePath(PlayerObject* simPlayer, bool holding, ccColor4F fillColor, ccColor4F borderColor) {
+        copyPlayerState(m_player1, simPlayer);
 
-    void update(float dt) {
-        PlayLayer::update(dt);
-
-        if (!m_fields->m_gapNode) {
-            m_fields->m_gapNode = CCDrawNode::create();
-            m_objectLayer->addChild(m_fields->m_gapNode, 999);
+        if (holding) {
+            simPlayer->pushButton(PlayerButton::Jump);
+        } else {
+            simPlayer->releaseButton(PlayerButton::Jump);
         }
 
-        m_fields->m_gapNode->clear();
+        // Simulate 90 physics ticks ahead (at 240 TPS = 1/240s per step)
+        constexpr float dt = 1.0f / 240.0f;
+        constexpr int maxSteps = 90;
 
-        // Draw Green Safe-Zone Ribbon
-        for (size_t i = 0; i + 1 < m_fields->m_safeSlices.size(); ++i) {
-            const auto& s1 = m_fields->m_safeSlices[i];
-            const auto& s2 = m_fields->m_safeSlices[i + 1];
+        for (int i = 0; i < maxSteps; ++i) {
+            if (holding) {
+                simPlayer->m_isHolding = true;
+            }
 
-            CCPoint quad[4] = {
-                ccp(s1.x, s1.minY),
-                ccp(s1.x, s1.maxY),
-                ccp(s2.x, s2.maxY),
-                ccp(s2.x, s2.minY)
+            simPlayer->update(dt);
+
+            // Check collisions against active solid blocks/hazards
+            this->checkCollisions(simPlayer, dt, true);
+
+            CCRect rect = simPlayer->getObjectRect();
+            CCPoint verts[4] = {
+                ccp(rect.getMinX(), rect.getMinY()),
+                ccp(rect.getMinX(), rect.getMaxY()),
+                ccp(rect.getMaxX(), rect.getMaxY()),
+                ccp(rect.getMaxX(), rect.getMinY())
             };
-            m_fields->m_gapNode->drawPolygon(quad, 4, ccc4f(0.45f, 0.85f, 0.45f, 0.85f), 0.f, ccc4f(0, 0, 0, 0));
-            m_fields->m_gapNode->drawSegment(ccp(s1.x, s1.maxY), ccp(s2.x, s2.maxY), 1.f, ccc4f(0.15f, 0.45f, 0.15f, 1.f));
-            m_fields->m_gapNode->drawSegment(ccp(s1.x, s1.minY), ccp(s2.x, s2.minY), 1.f, ccc4f(0.15f, 0.45f, 0.15f, 1.f));
-        }
 
-        // Draw Blue Player Trail & Current Hitbox
-        if (m_player1) {
-            CCRect pRect = m_player1->getObjectRect();
-            m_fields->m_playerTrail.push_back(pRect);
-            if (m_fields->m_playerTrail.size() > 150) m_fields->m_playerTrail.pop_front();
+            m_fields->m_trajectoryNode->drawPolygon(verts, 4, fillColor, 0.5f, borderColor);
 
-            for (size_t i = 0; i + 1 < m_fields->m_playerTrail.size(); ++i) {
-                const auto& r1 = m_fields->m_playerTrail[i];
-                const auto& r2 = m_fields->m_playerTrail[i + 1];
-                CCPoint trailQuad[4] = {
-                    ccp(r1.getMinX(), r1.getMaxY()),
-                    ccp(r2.getMinX(), r2.getMaxY()),
-                    ccp(r2.getMaxX(), r2.getMinY()),
-                    ccp(r1.getMaxX(), r1.getMinY())
-                };
-                m_fields->m_gapNode->drawPolygon(trailQuad, 4, ccc4f(0.20f, 0.65f, 0.95f, 1.0f), 0.f, ccc4f(0, 0, 0, 0));
+            // Stop drawing this branch if the simulated player dies
+            if (simPlayer->m_isDead) {
+                simPlayer->m_isDead = false;
+                break;
             }
-
-            CCPoint curBox[4] = {
-                ccp(pRect.getMinX(), pRect.getMinY()),
-                ccp(pRect.getMinX(), pRect.getMaxY()),
-                ccp(pRect.getMaxX(), pRect.getMaxY()),
-                ccp(pRect.getMaxX(), pRect.getMinY())
-            };
-            m_fields->m_gapNode->drawPolygon(curBox, 4, ccc4f(0.35f, 0.60f, 0.90f, 0.85f), 1.5f, ccc4f(0.9f, 0.15f, 0.15f, 1.f));
         }
     }
 
-    void resetLevel() {
-        PlayLayer::resetLevel();
-        m_fields->m_playerTrail.clear();
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+
+        if (!m_fields->m_trajectoryNode || !m_player1 || m_player1->m_isDead) return;
+
+        m_fields->m_trajectoryNode->clear();
+
+        // Draw Hold Path (Green)
+        simulatePath(
+            m_fields->m_simPlayerHold,
+            true,
+            ccc4f(0.2f, 0.9f, 0.3f, 0.35f),
+            ccc4f(0.1f, 0.6f, 0.2f, 0.8f)
+        );
+
+        // Draw Release Path (Blue)
+        simulatePath(
+            m_fields->m_simPlayerRelease,
+            false,
+            ccc4f(0.1f, 0.6f, 1.0f, 0.45f),
+            ccc4f(0.05f, 0.3f, 0.7f, 0.9f)
+        );
     }
 };

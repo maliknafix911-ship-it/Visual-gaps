@@ -1,14 +1,17 @@
 
 #include "MacroPlayer.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 
-bool MacroPlayer::load(
-    std::string const& filename
-) {
+bool MacroPlayer::load(std::string const& filename) {
     stop();
+
+    if (filename.empty())
+        return false;
 
     auto path = Mod::get()->getSaveDir() / filename;
     std::ifstream file(path.string());
@@ -22,6 +25,8 @@ bool MacroPlayer::load(
     if (!std::getline(file, line) || line != "VGAPSM1")
         return false;
 
+    bool foundLevel = false;
+
     while (std::getline(file, line)) {
         std::istringstream stream(line);
         char type = 0;
@@ -30,36 +35,56 @@ bool MacroPlayer::load(
             continue;
 
         if (type == 'L') {
-            stream >> loaded.levelID
-                   >> std::quoted(loaded.levelName);
+            if (!(stream >> loaded.levelID
+                        >> std::quoted(loaded.levelName))) {
+                return false;
+            }
+
+            foundLevel = true;
         }
         else if (type == 'I') {
             MacroInput input;
 
-            if (stream >> input.tick
-                       >> input.button
-                       >> input.pressed) {
-                loaded.inputs.push_back(input);
+            if (!(stream >> input.tick
+                        >> input.button
+                        >> input.pressed)) {
+                return false;
             }
+
+            loaded.inputs.push_back(input);
         }
         else if (type == 'S') {
             MacroSnapshot snapshot;
 
-            if (stream >> snapshot.tick
-                       >> snapshot.x
-                       >> snapshot.y
-                       >> snapshot.yVelocity
-                       >> snapshot.rotation
-                       >> snapshot.isDead) {
-                loaded.snapshots.push_back(snapshot);
+            if (!(stream >> snapshot.tick
+                        >> snapshot.x
+                        >> snapshot.y
+                        >> snapshot.yVelocity
+                        >> snapshot.rotation
+                        >> snapshot.isDead)) {
+                return false;
             }
+
+            loaded.snapshots.push_back(snapshot);
         }
     }
 
-    if (file.bad())
+    if (file.bad() || !foundLevel || loaded.inputs.empty())
         return false;
 
+    std::stable_sort(
+        loaded.inputs.begin(),
+        loaded.inputs.end(),
+        [](MacroInput const& a, MacroInput const& b) {
+            return a.tick < b.tick;
+        }
+    );
+
     m_data = std::move(loaded);
+
+    m_nextInput = 0;
+    m_playing = false;
+
     return true;
 }
 
@@ -91,9 +116,7 @@ std::vector<MacroInput> MacroPlayer::consumeInputsAtTick(
         if (input.tick > tick)
             break;
 
-        if (input.tick == tick)
-            result.push_back(input);
-
+        result.push_back(input);
         ++m_nextInput;
     }
 
@@ -105,4 +128,8 @@ std::vector<MacroInput> MacroPlayer::consumeInputsAtTick(
 
 MacroData const& MacroPlayer::getData() const {
     return m_data;
+}
+
+size_t MacroPlayer::getConsumedInputCount() const {
+    return m_nextInput;
 }

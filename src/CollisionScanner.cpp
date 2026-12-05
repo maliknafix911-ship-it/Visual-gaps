@@ -1,8 +1,9 @@
 
 #include "CollisionScanner.hpp"
 
+#include <algorithm>
 #include <cmath>
-#include <vector>
+#include <utility>
 
 namespace {
 
@@ -15,24 +16,27 @@ CCRect paddedRect(CCRect const& rect, float padding) {
     );
 }
 
+bool overlaps(CCRect const& a, CCRect const& b) {
+    return
+        a.getMinX() < b.getMaxX() &&
+        a.getMaxX() > b.getMinX() &&
+        a.getMinY() < b.getMaxY() &&
+        a.getMaxY() > b.getMinY();
+}
+
 std::vector<CCPoint> makeHazardPolygon(
     ScannedObject const& object,
     float padding
 ) {
-    CCRect const& rect = object.rect;
+    CCRect rect = paddedRect(object.rect, padding);
 
-    float minX = rect.getMinX() - padding;
-    float maxX = rect.getMaxX() + padding;
-    float minY = rect.getMinY() - padding;
-    float maxY = rect.getMaxY() + padding;
+    float minX = rect.getMinX();
+    float maxX = rect.getMaxX();
+    float minY = rect.getMinY();
+    float maxY = rect.getMaxY();
 
     float centerX = (minX + maxX) * 0.5f;
     float centerY = (minY + maxY) * 0.5f;
-
-    float radiusX = (maxX - minX) * 0.5f;
-    float radiusY = (maxY - minY) * 0.5f;
-
-    std::vector<CCPoint> polygon;
 
     bool isSaw =
         object.objectID == 88 ||
@@ -42,138 +46,74 @@ std::vector<CCPoint> makeHazardPolygon(
         (object.objectID >= 1734 && object.objectID <= 1736) ||
         (object.objectID >= 675 && object.objectID <= 677);
 
-    bool isSpikeBlade =
-        object.objectID >= 1708 &&
-        object.objectID <= 1710;
+    bool isSpike =
+        object.objectID == 8 ||
+        object.objectID == 103 ||
+        (object.objectID >= 177 && object.objectID <= 179) ||
+        (object.objectID >= 216 && object.objectID <= 218) ||
+        object.objectID == 392 ||
+        object.objectID == 458;
 
-    if (isSaw || isSpikeBlade) {
-        int segments = isSpikeBlade ? 16 : 32;
+    std::vector<CCPoint> points;
 
-        for (int i = 0; i < segments; i++) {
-            float angle =
-                6.28318530718f *
-                static_cast<float>(i) /
-                static_cast<float>(segments);
+    if (isSaw) {
+        float rx = (maxX - minX) * 0.5f;
+        float ry = (maxY - minY) * 0.5f;
 
-            float radiusFactor =
-                (i % 2 == 0) ? 1.f : 0.78f;
+        for (int i = 0; i < 32; ++i) {
+            float angle = 6.28318530718f * i / 32.f;
+            float factor = (i % 2 == 0) ? 1.f : 0.82f;
 
-            polygon.push_back(ccp(
-                centerX + std::cos(angle) * radiusX * radiusFactor,
-                centerY + std::sin(angle) * radiusY * radiusFactor
+            points.push_back(ccp(
+                centerX + std::cos(angle) * rx * factor,
+                centerY + std::sin(angle) * ry * factor
             ));
         }
     }
-    else if (
-        object.objectID == 8 ||
-        object.objectID == 103 ||
-        object.objectID == 177 ||
-        object.objectID == 178 ||
-        object.objectID == 179 ||
-        object.objectID == 216 ||
-        object.objectID == 217 ||
-        object.objectID == 218 ||
-        object.objectID == 392 ||
-        object.objectID == 458
-    ) {
-        polygon.push_back(ccp(minX, minY));
-        polygon.push_back(ccp(centerX, maxY));
-        polygon.push_back(ccp(maxX, minY));
+    else if (isSpike) {
+        points.push_back(ccp(minX, minY));
+        points.push_back(ccp(centerX, maxY));
+        points.push_back(ccp(maxX, minY));
     }
     else {
-        polygon.push_back(ccp(minX, minY));
-        polygon.push_back(ccp(minX, maxY));
-        polygon.push_back(ccp(maxX, maxY));
-        polygon.push_back(ccp(maxX, minY));
+        points.push_back(ccp(minX, minY));
+        points.push_back(ccp(minX, maxY));
+        points.push_back(ccp(maxX, maxY));
+        points.push_back(ccp(maxX, minY));
     }
 
-    return polygon;
+    return points;
 }
 
 }
 
 // Hazard identification
 
-bool CollisionScanner::isHazardID(int objectID) const {
-    switch (objectID) {
-        case 8:
-        case 103:
-        case 177:
-        case 178:
-        case 179:
-        case 216:
-        case 217:
-        case 218:
-        case 392:
-        case 458:
-
-        case 88:
-        case 89:
-        case 98:
-
-        case 9:
-        case 39:
-        case 61:
-        case 243:
-        case 244:
-        case 363:
-        case 364:
-        case 365:
-        case 366:
-        case 367:
-        case 368:
-        case 397:
-        case 398:
-        case 399:
-        case 421:
-        case 422:
-        case 446:
-        case 447:
-        case 667:
-        case 675:
-        case 676:
-        case 677:
-        case 720:
-        case 768:
-        case 989:
-        case 991:
-
-        case 1705:
-        case 1706:
-        case 1707:
-        case 1708:
-        case 1709:
-        case 1710:
-
-        case 1711:
-        case 1712:
-        case 1713:
-        case 1714:
-        case 1715:
-        case 1716:
-        case 1717:
-        case 1718:
-        case 1719:
-        case 1720:
-        case 1721:
-        case 1722:
-        case 1723:
-        case 1724:
-        case 1725:
-        case 1726:
-        case 1727:
-        case 1728:
-        case 1729:
-        case 1730:
-        case 1731:
-        case 1732:
-        case 1733:
-
-        case 1734:
-        case 1735:
-        case 1736:
+bool CollisionScanner::isHazardID(int id) const {
+    switch (id) {
+        case 8: case 103:
+        case 177: case 178: case 179:
+        case 216: case 217: case 218:
+        case 392: case 458:
+        case 88: case 89: case 98:
+        case 9: case 39: case 61:
+        case 243: case 244:
+        case 363: case 364: case 365: case 366:
+        case 367: case 368:
+        case 397: case 398: case 399:
+        case 421: case 422: case 446: case 447:
+        case 667: case 675: case 676: case 677:
+        case 720: case 768: case 989: case 991:
+        case 1705: case 1706: case 1707:
+        case 1708: case 1709: case 1710:
+        case 1711: case 1712: case 1713: case 1714:
+        case 1715: case 1716: case 1717: case 1718:
+        case 1719: case 1720: case 1721: case 1722:
+        case 1723: case 1724: case 1725: case 1726:
+        case 1727: case 1728: case 1729: case 1730:
+        case 1731: case 1732: case 1733:
+        case 1734: case 1735: case 1736:
             return true;
-
         default:
             return false;
     }
@@ -192,7 +132,7 @@ void CollisionScanner::scan(
 
     unsigned int count = layer->m_objects->count();
 
-    for (unsigned int i = 0; i < count; i++) {
+    for (unsigned int i = 0; i < count; ++i) {
         auto* object = static_cast<GameObject*>(
             layer->m_objects->objectAtIndex(i)
         );
@@ -205,13 +145,7 @@ void CollisionScanner::scan(
         if (rect.size.width <= 0.f || rect.size.height <= 0.f)
             continue;
 
-        bool overlaps =
-            rect.getMaxX() >= area.getMinX() &&
-            rect.getMinX() <= area.getMaxX() &&
-            rect.getMaxY() >= area.getMinY() &&
-            rect.getMinY() <= area.getMaxY();
-
-        if (!overlaps)
+        if (!overlaps(rect, area))
             continue;
 
         ScannedObject scanned;
@@ -227,8 +161,6 @@ void CollisionScanner::clear() {
     m_objects.clear();
 }
 
-// Object access
-
 std::vector<ScannedObject> const&
 CollisionScanner::getObjects() const {
     return m_objects;
@@ -236,33 +168,30 @@ CollisionScanner::getObjects() const {
 
 std::vector<ScannedObject>
 CollisionScanner::getHazards() const {
-    std::vector<ScannedObject> hazards;
+    std::vector<ScannedObject> result;
 
     for (auto const& object : m_objects) {
         if (object.isLethal)
-            hazards.push_back(object);
+            result.push_back(object);
     }
 
-    return hazards;
+    return result;
 }
-
-// Danger rectangles
 
 std::vector<CCRect> CollisionScanner::getDangerRegions(
     float padding
 ) const {
-    std::vector<CCRect> regions;
+    std::vector<CCRect> result;
 
     for (auto const& object : m_objects) {
         if (object.isLethal)
-            regions.push_back(paddedRect(object.rect, padding));
+            result.push_back(paddedRect(object.rect, padding));
     }
 
-    return regions;
+    return result;
 }
 
-// Individual danger polygons.
-// Hazards are deliberately NOT merged with convex hulls.
+// Return individual hazard polygons. Never merge them with a convex hull.
 
 std::vector<std::vector<CCPoint>>
 CollisionScanner::getDangerPolygons(float padding) const {
@@ -276,6 +205,69 @@ CollisionScanner::getDangerPolygons(float padding) const {
 
         if (polygon.size() >= 3)
             result.push_back(std::move(polygon));
+    }
+
+    return result;
+}
+
+// Grid approximation of space not intersecting detected hazards.
+
+std::vector<CCRect> CollisionScanner::getHazardFreeCells(
+    CCRect const& area,
+    float padding,
+    float cellSize
+) const {
+    std::vector<CCRect> result;
+
+    if (cellSize < 4.f)
+        cellSize = 4.f;
+
+    if (area.size.width <= 0.f || area.size.height <= 0.f)
+        return result;
+
+    std::vector<CCRect> hazards;
+
+    for (auto const& object : m_objects) {
+        if (object.isLethal)
+            hazards.push_back(paddedRect(object.rect, padding));
+    }
+
+    int columns = static_cast<int>(
+        std::ceil(area.size.width / cellSize)
+    );
+
+    int rows = static_cast<int>(
+        std::ceil(area.size.height / cellSize)
+    );
+
+    // Bound work if an unusually large scan area is supplied.
+    columns = std::min(columns, 160);
+    rows = std::min(rows, 100);
+
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < columns; ++x) {
+            float left = area.getMinX() + x * cellSize;
+            float bottom = area.getMinY() + y * cellSize;
+
+            CCRect cell(
+                left,
+                bottom,
+                std::min(cellSize, area.getMaxX() - left),
+                std::min(cellSize, area.getMaxY() - bottom)
+            );
+
+            bool blocked = false;
+
+            for (auto const& hazard : hazards) {
+                if (overlaps(cell, hazard)) {
+                    blocked = true;
+                    break;
+                }
+            }
+
+            if (!blocked)
+                result.push_back(cell);
+        }
     }
 
     return result;

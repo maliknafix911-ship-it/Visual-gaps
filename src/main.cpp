@@ -5,13 +5,70 @@
 
 #include "MacroRecorder.hpp"
 #include "MacroPlayer.hpp"
+#include "GapAnalyzer.hpp"
 
 #include <cmath>
+#include <string>
 
 using namespace geode::prelude;
 
 // Prevent injected playback inputs from being recorded again.
 static bool g_macroInjecting = false;
+
+static void showAttemptResult(
+    GapResult result
+) {
+    auto& analyzer = getGapAnalyzer();
+
+    std::size_t total = analyzer.getSampleCount();
+    std::size_t safe = analyzer.getSafeSamples().size();
+    std::size_t lethal = analyzer.getLethalSamples().size();
+
+    std::string message;
+
+    if (result == GapResult::Safe) {
+        message = "Playback attempt completed successfully.";
+    }
+    else if (result == GapResult::Lethal) {
+        message = "Playback attempt ended in death.";
+    }
+    else {
+        message = "Playback attempt ended without a verified result.";
+    }
+
+    message += "\n\nRecorded attempts: " + std::to_string(total);
+    message += "\nSuccessful attempts: " + std::to_string(safe);
+    message += "\nLethal attempts: " + std::to_string(lethal);
+    message += "\nUnverified attempts: " +
+        std::to_string(total - safe - lethal);
+
+    message +=
+        "\n\nThese results describe whole macro attempts, "
+        "not individual click timings.";
+
+    FLAlertLayer::create(
+        "Gap Analyzer Results",
+        message.c_str(),
+        "OK"
+    )->show();
+}
+
+static void finishPlaybackAttempt(
+    bool survived,
+    bool completed
+) {
+    auto& analyzer = getGapAnalyzer();
+
+    if (!analyzer.isAttemptActive())
+        return;
+
+    GapResult result = analyzer.finishAttempt(
+        survived,
+        completed
+    );
+
+    showAttemptResult(result);
+}
 
 class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
 
@@ -46,12 +103,12 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
     ) {
         auto& recorder = getMacroRecorder();
         auto& player = getMacroPlayer();
+        auto& analyzer = getGapAnalyzer();
 
         bool recording = recorder.isRecording();
         bool playbackWasActive = player.isPlaying();
 
-        // Inject inputs at the recorded tick before
-        // the game's normal command processing.
+        // Inject inputs at their recorded ticks.
         if (playbackWasActive) {
             auto inputs = player.consumeInputsAtTick(
                 getMacroTick()
@@ -60,6 +117,21 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             g_macroInjecting = true;
 
             for (auto const& input : inputs) {
+                // Capture the first injected press for this attempt.
+                if (
+                    input.pressed &&
+                    analyzer.isAttemptActive() &&
+                    m_player1
+                ) {
+                    auto pos = m_player1->getPosition();
+
+                    analyzer.noteClick(
+                        getMacroTick(),
+                        pos.x,
+                        pos.y
+                    );
+                }
+
                 GJBaseGameLayer::handleButton(
                     input.pressed,
                     input.button,
@@ -70,14 +142,12 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             g_macroInjecting = false;
         }
 
-        // Let Geometry Dash process its normal commands.
         GJBaseGameLayer::processCommands(
             dt,
             isHalfTick,
             isLastTick
         );
 
-        // Advance our tick counter in step with the game.
         if (dt > 0.f) {
             if (recording || playbackWasActive) {
                 advanceMacroTick(isHalfTick ? 1 : 2);
@@ -127,6 +197,34 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         addLayer(m_fields->outlineNode, 9999);
 
         return true;
+    }
+
+    // Detect death at the actual player-destruction event.
+    void destroyPlayer(
+        PlayerObject* player,
+        GameObject* object
+    ) {
+        bool trackedAttempt =
+            player == m_player1 &&
+            getGapAnalyzer().isAttemptActive();
+
+        PlayLayer::destroyPlayer(player, object);
+
+        if (trackedAttempt) {
+            finishPlaybackAttempt(false, false);
+        }
+    }
+
+    // Detect successful level completion.
+    void levelComplete() {
+        bool trackedAttempt =
+            getGapAnalyzer().isAttemptActive();
+
+        PlayLayer::levelComplete();
+
+        if (trackedAttempt) {
+            finishPlaybackAttempt(true, true);
+        }
     }
 
     void drawPlayer() {
@@ -188,6 +286,15 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         if (!m_fields->playerNode)
             return;
+
+        // Fallback in case the death event was not observed.
+        if (
+            m_player1 &&
+            m_player1->m_isDead &&
+            getGapAnalyzer().isAttemptActive()
+        ) {
+            finishPlaybackAttempt(false, false);
+        }
 
         m_fields->safeNode->clear();
         m_fields->hazardNode->clear();

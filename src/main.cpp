@@ -7,13 +7,107 @@
 #include "MacroPlayer.hpp"
 #include "GapAnalyzer.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
 using namespace geode::prelude;
 
-// Prevent injected playback inputs from being recorded again.
 static bool g_macroInjecting = false;
+
+// Playback verification data.
+static size_t g_verificationIndex = 0;
+static size_t g_verifiedSnapshots = 0;
+static size_t g_mismatchedSnapshots = 0;
+
+static float g_maxPositionError = 0.f;
+static float g_maxVelocityError = 0.f;
+static float g_maxRotationError = 0.f;
+
+static bool g_verificationStarted = false;
+
+static void resetVerification() {
+    g_verificationIndex = 0;
+    g_verifiedSnapshots = 0;
+    g_mismatchedSnapshots = 0;
+
+    g_maxPositionError = 0.f;
+    g_maxVelocityError = 0.f;
+    g_maxRotationError = 0.f;
+
+    g_verificationStarted = false;
+}
+
+static void verifySnapshot(
+    uint64_t tick,
+    PlayerObject* player
+) {
+    if (!player)
+        return;
+
+    auto const& snapshots =
+        getMacroPlayer().getData().snapshots;
+
+    while (g_verificationIndex < snapshots.size()) {
+        auto const& expected =
+            snapshots[g_verificationIndex];
+
+        if (expected.tick > tick)
+            break;
+
+        // A snapshot was skipped if its tick is already behind us.
+        if (expected.tick < tick) {
+            ++g_mismatchedSnapshots;
+            ++g_verificationIndex;
+            continue;
+        }
+
+        auto position = player->getPosition();
+
+        float dx = position.x - expected.x;
+        float dy = position.y - expected.y;
+
+        float positionError = std::sqrt(
+            dx * dx + dy * dy
+        );
+
+        float velocityError = std::fabs(
+            player->m_yVelocity - expected.yVelocity
+        );
+
+        float rotationError = std::fabs(
+            player->getRotation() - expected.rotation
+        );
+
+        g_maxPositionError = std::max(
+            g_maxPositionError,
+            positionError
+        );
+
+        g_maxVelocityError = std::max(
+            g_maxVelocityError,
+            velocityError
+        );
+
+        g_maxRotationError = std::max(
+            g_maxRotationError,
+            rotationError
+        );
+
+        ++g_verifiedSnapshots;
+
+        // Initial comparison tolerances.
+        bool mismatch =
+            positionError > 0.5f ||
+            velocityError > 0.5f ||
+            rotationError > 1.0f;
+
+        if (mismatch)
+            ++g_mismatchedSnapshots;
+
+        ++g_verificationIndex;
+    }
+}
 
 static void showAttemptResult(
     GapResult result
@@ -42,9 +136,21 @@ static void showAttemptResult(
     message += "\nUnverified attempts: " +
         std::to_string(total - safe - lethal);
 
-    message +=
-        "\n\nThese results describe whole macro attempts, "
-        "not individual click timings.";
+    message += "\n\n--- Playback Verification ---";
+    message += "\nCompared snapshots: " +
+        std::to_string(g_verifiedSnapshots);
+
+    message += "\nMismatched snapshots: " +
+        std::to_string(g_mismatchedSnapshots);
+
+    message += "\nMaximum position error: " +
+        std::to_string(g_maxPositionError);
+
+    message += "\nMaximum Y-velocity error: " +
+        std::to_string(g_maxVelocityError);
+
+    message += "\nMaximum rotation error: " +
+        std::to_string(g_maxRotationError);
 
     FLAlertLayer::create(
         "Gap Analyzer Results",
@@ -109,6 +215,16 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         bool playbackWasActive = player.isPlaying();
 
         if (playbackWasActive) {
+            // Initialize verification for a new playback run.
+            if (
+                getMacroTick() == 0 &&
+                player.getConsumedInputCount() == 0 &&
+                !g_verificationStarted
+            ) {
+                resetVerification();
+                g_verificationStarted = true;
+            }
+
             auto inputs = player.consumeInputsAtTick(
                 getMacroTick()
             );
@@ -157,6 +273,13 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
                     m_player1
                 );
             }
+
+            if (playbackWasActive) {
+                verifySnapshot(
+                    getMacroTick(),
+                    m_player1
+                );
+            }
         }
     }
 };
@@ -197,7 +320,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         return true;
     }
 
-    // Reset macro playback whenever the level restarts.
     void resetLevel() {
         auto& player = getMacroPlayer();
 
@@ -207,11 +329,10 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         if (restartMacro) {
             resetMacroTick();
-
-            // start() resets the input cursor to the first input.
             player.start();
 
-            // Start a fresh analyzer attempt.
+            resetVerification();
+
             auto& analyzer = getGapAnalyzer();
             analyzer.cancelAttempt();
             analyzer.beginAttempt();

@@ -432,19 +432,15 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         // Clear previous frame's drawings.
         m_fields->projection.clear();
 
-        // Collect detected lethal rectangles.
-        std::vector<CCRect> hazardRegions;
+        // Generate expanded and merged danger regions.
+        // CollisionScanner.hpp and CollisionScanner.cpp
+        // must include the getDangerRegions() implementation.
+        auto dangerRegions =
+            m_fields->scanner.getDangerRegions(24.f);
 
-        auto const& hazards =
-            m_fields->scanner.getHazards();
-
-        for (auto const& hazard : hazards) {
-            hazardRegions.push_back(hazard.rect);
-        }
-
-        // Draw detected hazards in red.
+        // Draw connected danger regions in red.
         m_fields->projection.drawLethalRegions(
-            hazardRegions
+            dangerRegions
         );
 
         // Draw the player in navy with a cyan outline.

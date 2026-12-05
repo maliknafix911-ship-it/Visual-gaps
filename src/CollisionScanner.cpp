@@ -7,10 +7,17 @@ void CollisionScanner::scan(
 ) {
     m_objects.clear();
 
-    if (!layer)
+    if (!layer || !layer->m_objects)
         return;
 
-    for (auto* object : layer->m_objects) {
+    // CCArray must be accessed by index.
+    unsigned int count = layer->m_objects->count();
+
+    for (unsigned int i = 0; i < count; i++) {
+        auto* object = static_cast<GameObject*>(
+            layer->m_objects->objectAtIndex(i)
+        );
+
         if (!object)
             continue;
 
@@ -53,4 +60,3 @@ CollisionScanner::getObjects() const {
 std::size_t CollisionScanner::getObjectCount() const {
     return m_objects.size();
 }
-

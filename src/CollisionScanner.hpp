@@ -26,8 +26,11 @@ public:
 
     std::vector<ScannedObject> getHazards() const;
 
-    std::size_t getObjectCount() const;
+    std::vector<CCRect> getDangerRegions(
+        float padding = 24.f
+    ) const;
 
+    std::size_t getObjectCount() const;
     std::size_t getHazardCount() const;
 
 private:

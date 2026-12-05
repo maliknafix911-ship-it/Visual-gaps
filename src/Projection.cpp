@@ -5,13 +5,13 @@
 #include <vector>
 
 static float cross(
-    CCPoint const& o,
+    CCPoint const& origin,
     CCPoint const& a,
     CCPoint const& b
 ) {
     return
-        (a.x - o.x) * (b.y - o.y) -
-        (a.y - o.y) * (b.x - o.x);
+        (a.x - origin.x) * (b.y - origin.y) -
+        (a.y - origin.y) * (b.x - origin.x);
 }
 
 static std::vector<CCPoint> makeConvexHull(
@@ -39,6 +39,7 @@ static std::vector<CCPoint> makeConvexHull(
         ) {
             hull.pop_back();
         }
+
         hull.push_back(point);
     }
 
@@ -53,6 +54,7 @@ static std::vector<CCPoint> makeConvexHull(
         ) {
             hull.pop_back();
         }
+
         hull.push_back(point);
     }
 
@@ -111,8 +113,13 @@ void Projection::drawRect(
     ccColor4F fill,
     ccColor4F border
 ) {
-    if (!node || rect.size.width <= 0.f || rect.size.height <= 0.f)
+    if (
+        !node ||
+        rect.size.width <= 0.f ||
+        rect.size.height <= 0.f
+    ) {
         return;
+    }
 
     CCPoint points[4] = {
         ccp(rect.getMinX(), rect.getMinY()),
@@ -121,7 +128,13 @@ void Projection::drawRect(
         ccp(rect.getMaxX(), rect.getMinY())
     };
 
-    node->drawPolygon(points, 4, fill, 1.f, border);
+    node->drawPolygon(
+        points,
+        4,
+        fill,
+        1.f,
+        border
+    );
 }
 
 void Projection::drawPolygon(
@@ -146,8 +159,8 @@ void Projection::drawLethal(CCRect const& rect) {
     drawRect(
         m_hazardNode,
         rect,
-        ccc4f(1.f, 0.02f, 0.04f, 0.20f),
-        ccc4f(1.f, 0.12f, 0.15f, 0.55f)
+        ccc4f(1.f, 0.02f, 0.04f, 0.35f),
+        ccc4f(1.f, 0.15f, 0.15f, 0.75f)
     );
 }
 
@@ -155,8 +168,8 @@ void Projection::drawSafe(CCRect const& rect) {
     drawRect(
         m_safeNode,
         rect,
-        ccc4f(0.05f, 1.f, 0.2f, 0.18f),
-        ccc4f(0.15f, 1.f, 0.35f, 0.4f)
+        ccc4f(0.05f, 1.f, 0.2f, 0.3f),
+        ccc4f(0.15f, 1.f, 0.35f, 0.8f)
     );
 }
 
@@ -166,8 +179,8 @@ void Projection::drawLethalPolygon(
     drawPolygon(
         m_hazardNode,
         points,
-        ccc4f(1.f, 0.02f, 0.04f, 0.20f),
-        ccc4f(1.f, 0.12f, 0.15f, 0.55f)
+        ccc4f(1.f, 0.02f, 0.04f, 0.35f),
+        ccc4f(1.f, 0.15f, 0.15f, 0.75f)
     );
 }
 
@@ -177,24 +190,44 @@ void Projection::drawSafePolygon(
     drawPolygon(
         m_safeNode,
         points,
-        ccc4f(0.05f, 1.f, 0.2f, 0.18f),
-        ccc4f(0.15f, 1.f, 0.35f, 0.4f)
+        ccc4f(0.05f, 1.f, 0.2f, 0.3f),
+        ccc4f(0.15f, 1.f, 0.35f, 0.8f)
     );
 }
 
 void Projection::drawPlayer(CCRect const& rect) {
-    drawRect(
-        m_playerNode,
-        rect,
-        ccc4f(0.015f, 0.035f, 0.16f, 0.95f),
+    if (
+        !m_playerNode ||
+        !m_outlineNode ||
+        rect.size.width <= 0.f ||
+        rect.size.height <= 0.f
+    ) {
+        return;
+    }
+
+    CCPoint points[4] = {
+        ccp(rect.getMinX(), rect.getMinY()),
+        ccp(rect.getMinX(), rect.getMaxY()),
+        ccp(rect.getMaxX(), rect.getMaxY()),
+        ccp(rect.getMaxX(), rect.getMinY())
+    };
+
+    // Dark navy player hitbox.
+    m_playerNode->drawPolygon(
+        points,
+        4,
+        ccc4f(0.005f, 0.025f, 0.12f, 0.96f),
+        0.f,
         ccc4f(0.f, 0.f, 0.f, 0.f)
     );
 
-    drawRect(
-        m_outlineNode,
-        rect,
+    // Bright, thicker cyan outline.
+    m_outlineNode->drawPolygon(
+        points,
+        4,
         ccc4f(0.f, 0.f, 0.f, 0.f),
-        ccc4f(0.f, 0.85f, 1.f, 1.f)
+        3.f,
+        ccc4f(0.0f, 0.9f, 1.f, 1.f)
     );
 }
 
@@ -238,13 +271,13 @@ void Projection::drawHitboxTrail(
             static_cast<float>(i) /
             static_cast<float>(history.size() - 1);
 
-        float alpha = 0.06f + 0.30f * progress;
+        float alpha = 0.22f + 0.48f * progress;
 
         drawPolygon(
             m_trailNode,
             hull,
-            ccc4f(0.05f, 0.35f, 1.f, alpha),
-            ccc4f(0.f, 0.f, 0.f, 0.f)
+            ccc4f(0.02f, 0.38f, 1.f, alpha),
+            ccc4f(0.05f, 0.65f, 1.f, 0.65f)
         );
     }
 }

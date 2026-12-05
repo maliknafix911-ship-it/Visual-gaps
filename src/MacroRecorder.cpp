@@ -5,6 +5,12 @@
 #include <iomanip>
 #include <utility>
 
+// One shared recorder for the entire mod.
+MacroRecorder& getMacroRecorder() {
+    static MacroRecorder recorder;
+    return recorder;
+}
+
 void MacroRecorder::start(
     int levelID,
     std::string levelName

@@ -2,6 +2,7 @@
 #include "VisualGapsSettings.hpp"
 #include "MacroRecorder.hpp"
 #include "MacroPlayer.hpp"
+#include "GapAnalyzer.hpp"
 
 using namespace geode::prelude;
 
@@ -159,9 +160,12 @@ void VisualGapsSettings::onToggle(CCObject* sender) {
 
 void VisualGapsSettings::onStartRecording(CCObject*) {
     auto& player = getMacroPlayer();
+    auto& analyzer = getGapAnalyzer();
 
     if (player.isPlaying())
         player.stop();
+
+    analyzer.cancelAttempt();
 
     getMacroRecorder().start(0, "Current Level");
 
@@ -202,6 +206,7 @@ void VisualGapsSettings::onStopRecording(CCObject*) {
 void VisualGapsSettings::onPlayMacro(CCObject*) {
     auto& recorder = getMacroRecorder();
     auto& player = getMacroPlayer();
+    auto& analyzer = getGapAnalyzer();
 
     if (recorder.isRecording()) {
         FLAlertLayer::create(
@@ -213,6 +218,7 @@ void VisualGapsSettings::onPlayMacro(CCObject*) {
     }
 
     player.stop();
+    analyzer.cancelAttempt();
 
     if (!player.load(MACRO_FILE)) {
         FLAlertLayer::create(
@@ -235,19 +241,22 @@ void VisualGapsSettings::onPlayMacro(CCObject*) {
         return;
     }
 
+    analyzer.beginAttempt();
+
     FLAlertLayer::create(
         "Visual Gaps",
-        "Macro loaded! Resume gameplay to begin playback.",
+        "Macro loaded! Analysis started. Resume gameplay to begin playback.",
         "OK"
     )->show();
 }
 
 void VisualGapsSettings::onStopPlayback(CCObject*) {
     getMacroPlayer().stop();
+    getGapAnalyzer().cancelAttempt();
 
     FLAlertLayer::create(
         "Visual Gaps",
-        "Macro playback stopped.",
+        "Macro playback stopped. This incomplete attempt was not classified.",
         "OK"
     )->show();
 }

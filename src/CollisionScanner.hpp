@@ -3,12 +3,14 @@
 
 #include <Geode/Geode.hpp>
 #include <vector>
+#include <cstddef>
 
 using namespace geode::prelude;
 
 struct ScannedObject {
     int objectID = 0;
     CCRect rect;
+    bool isLethal = false;
 };
 
 class CollisionScanner {
@@ -22,10 +24,14 @@ public:
 
     std::vector<ScannedObject> const& getObjects() const;
 
+    std::vector<ScannedObject> getHazards() const;
+
     std::size_t getObjectCount() const;
+
+    std::size_t getHazardCount() const;
 
 private:
     std::vector<ScannedObject> m_objects;
+
+    bool isHazardID(int objectID) const;
 };
-
-

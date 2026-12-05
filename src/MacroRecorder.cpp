@@ -5,10 +5,23 @@
 #include <iomanip>
 #include <utility>
 
-// One shared recorder for the entire mod.
+static uint64_t g_macroTick = 0;
+
 MacroRecorder& getMacroRecorder() {
     static MacroRecorder recorder;
     return recorder;
+}
+
+uint64_t getMacroTick() {
+    return g_macroTick;
+}
+
+void resetMacroTick() {
+    g_macroTick = 0;
+}
+
+void advanceMacroTick(uint64_t amount) {
+    g_macroTick += amount;
 }
 
 void MacroRecorder::start(
@@ -16,10 +29,10 @@ void MacroRecorder::start(
     std::string levelName
 ) {
     m_data = MacroData{};
-
     m_data.levelID = levelID;
     m_data.levelName = std::move(levelName);
 
+    resetMacroTick();
     m_recording = true;
 }
 
@@ -32,9 +45,8 @@ void MacroRecorder::recordInput(
     int button,
     bool pressed
 ) {
-    if (!m_recording) {
+    if (!m_recording)
         return;
-    }
 
     m_data.inputs.push_back({
         tick,
@@ -47,14 +59,12 @@ void MacroRecorder::recordSnapshot(
     uint64_t tick,
     PlayerObject* player
 ) {
-    if (!m_recording || !player) {
+    if (!m_recording || !player)
         return;
-    }
 
     auto pos = player->getPosition();
 
     MacroSnapshot snapshot;
-
     snapshot.tick = tick;
     snapshot.x = pos.x;
     snapshot.y = pos.y;
@@ -68,17 +78,15 @@ void MacroRecorder::recordSnapshot(
 bool MacroRecorder::save(
     std::string const& filename
 ) const {
-    if (m_recording || filename.empty()) {
+    if (m_recording || filename.empty())
         return false;
-    }
 
     auto path = Mod::get()->getSaveDir() / filename;
 
     std::ofstream file(path.string());
 
-    if (!file.is_open()) {
+    if (!file.is_open())
         return false;
-    }
 
     file << "VGAPSM1\n";
 
@@ -91,8 +99,7 @@ bool MacroRecorder::save(
         file << "I "
              << input.tick << " "
              << input.button << " "
-             << input.pressed
-             << "\n";
+             << input.pressed << "\n";
     }
 
     for (auto const& snapshot : m_data.snapshots) {
@@ -102,12 +109,10 @@ bool MacroRecorder::save(
              << snapshot.y << " "
              << snapshot.yVelocity << " "
              << snapshot.rotation << " "
-             << snapshot.isDead
-             << "\n";
+             << snapshot.isDead << "\n";
     }
 
     file.close();
-
     return file.good();
 }
 

@@ -1,3 +1,4 @@
+
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
@@ -347,7 +348,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             finishPlaybackAttempt(true, true);
     }
 
-    // Draw a fixed, non-rotating player projection in object-layer coordinates.
+    // Draw a fixed, non-rotating player projection
+    // in object-layer coordinates.
     void drawPlayerProjection() {
         if (
             !m_player1 ||
@@ -433,68 +435,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
 
         m_fields->projection.clear();
-        drawPlayerProjection();
-    }
-};
-d postUpdate(float dt) {
-        PlayLayer::postUpdate(dt);
-
-        if (!m_objectLayer || !m_player1)
-            return;
-
-        // Scan a region around and ahead of the player.
-        CCRect playerRect = m_player1->getObjectRect();
-
-        CCRect scanArea(
-            playerRect.getMinX() - 200.f,
-            playerRect.getMinY() - 400.f,
-            1400.f,
-            800.f
-        );
-
-        m_fields->scanner.scan(this, scanArea);
-
-        if (
-            m_player1->m_isDead &&
-            getGapAnalyzer().isAttemptActive()
-        ) {
-            finishPlaybackAttempt(false, false);
-        }
-
-        m_fields->projection.clear();
-        drawPlayerProjection();
-    }
-};
-
-            maxY = std::max(maxY, local.y);
-        }
-
-        CCRect playerRect(
-            minX,
-            minY,
-            maxX - minX,
-            maxY - minY
-        );
-
-        m_fields->projection.drawPlayer(playerRect);
-    }
-
-    void postUpdate(float dt) {
-        PlayLayer::postUpdate(dt);
-
-        if (!m_objectLayer)
-            return;
-
-        if (
-            m_player1 &&
-            m_player1->m_isDead &&
-            getGapAnalyzer().isAttemptActive()
-        ) {
-            finishPlaybackAttempt(false, false);
-        }
-
-        m_fields->projection.clear();
-
         drawPlayerProjection();
     }
 };

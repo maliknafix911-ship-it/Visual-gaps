@@ -432,16 +432,14 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         // Clear previous frame's drawings.
         m_fields->projection.clear();
 
-        // Generate expanded and merged danger regions.
-        // CollisionScanner.hpp and CollisionScanner.cpp
-        // must include the getDangerRegions() implementation.
-        auto dangerRegions =
-            m_fields->scanner.getDangerRegions(24.f);
+        // Generate approximate polygon-shaped danger regions.
+        auto dangerPolygons =
+            m_fields->scanner.getDangerPolygons(12.f);
 
-        // Draw connected danger regions in red.
-        m_fields->projection.drawLethalRegions(
-            dangerRegions
-        );
+        // Draw each hazard polygon in red.
+        for (auto const& polygon : dangerPolygons) {
+            m_fields->projection.drawLethalPolygon(polygon);
+        }
 
         // Draw the player in navy with a cyan outline.
         drawPlayerProjection();

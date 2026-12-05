@@ -15,15 +15,10 @@ struct ScannedObject {
 
 class CollisionScanner {
 public:
-    void scan(
-        GJBaseGameLayer* layer,
-        CCRect const& area
-    );
-
+    void scan(GJBaseGameLayer* layer, CCRect const& area);
     void clear();
 
     std::vector<ScannedObject> const& getObjects() const;
-
     std::vector<ScannedObject> getHazards() const;
 
     std::vector<CCRect> getDangerRegions(
@@ -31,7 +26,14 @@ public:
     ) const;
 
     std::vector<std::vector<CCPoint>> getDangerPolygons(
-        float padding = 24.f
+        float padding = 12.f
+    ) const;
+
+    // Approximate hazard-free cells, not verified safe ground.
+    std::vector<CCRect> getHazardFreeCells(
+        CCRect const& area,
+        float padding = 12.f,
+        float cellSize = 16.f
     ) const;
 
     std::size_t getObjectCount() const;

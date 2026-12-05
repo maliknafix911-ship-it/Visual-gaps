@@ -1,4 +1,3 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
@@ -7,6 +6,7 @@
 #include "MacroPlayer.hpp"
 #include "GapAnalyzer.hpp"
 #include "Projection.hpp"
+#include "CollisionScanner.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -52,8 +52,7 @@ static void verifySnapshot(
         getMacroPlayer().getData().snapshots;
 
     while (g_verificationIndex < snapshots.size()) {
-        auto const& expected =
-            snapshots[g_verificationIndex];
+        auto const& expected = snapshots[g_verificationIndex];
 
         if (expected.tick > tick)
             break;
@@ -111,9 +110,7 @@ static void verifySnapshot(
 }
 
 // Display compact attempt and verification results.
-static void showAttemptResult(
-    GapResult result
-) {
+static void showAttemptResult(GapResult result) {
     auto& analyzer = getGapAnalyzer();
 
     std::size_t total = analyzer.getSampleCount();
@@ -259,9 +256,8 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         );
 
         if (dt > 0.f) {
-            if (recording || playbackWasActive) {
+            if (recording || playbackWasActive)
                 advanceMacroTick(isHalfTick ? 1 : 2);
-            }
 
             if (recording) {
                 recorder.recordSnapshot(
@@ -284,6 +280,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
     struct Fields {
         Projection projection;
+        CollisionScanner scanner;
     };
 
     bool init(
@@ -308,10 +305,11 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
     // Restart macro playback when the level restarts.
     void resetLevel() {
         auto& player = getMacroPlayer();
-
         bool restartMacro = player.isPlaying();
 
         PlayLayer::resetLevel();
+
+        m_fields->scanner.clear();
 
         if (restartMacro) {
             resetMacroTick();
@@ -335,9 +333,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         PlayLayer::destroyPlayer(player, object);
 
-        if (trackedAttempt) {
+        if (trackedAttempt)
             finishPlaybackAttempt(false, false);
-        }
     }
 
     void levelComplete() {
@@ -346,12 +343,11 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         PlayLayer::levelComplete();
 
-        if (trackedAttempt) {
+        if (trackedAttempt)
             finishPlaybackAttempt(true, true);
-        }
     }
 
-    // Draw a fixed, non-rotating player projection.
+    // Draw a fixed, non-rotating player projection in object-layer coordinates.
     void drawPlayerProjection() {
         if (
             !m_player1 ||
@@ -376,24 +372,11 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             m_player1->getContentSize().height *
             m_player1->getScaleY();
 
-        // Calculate the four corners around the player.
         CCPoint corners[4] = {
-            ccp(
-                pos.x - width * 0.5f,
-                pos.y - height * 0.5f
-            ),
-            ccp(
-                pos.x - width * 0.5f,
-                pos.y + height * 0.5f
-            ),
-            ccp(
-                pos.x + width * 0.5f,
-                pos.y + height * 0.5f
-            ),
-            ccp(
-                pos.x + width * 0.5f,
-                pos.y - height * 0.5f
-            )
+            ccp(pos.x - width * 0.5f, pos.y - height * 0.5f),
+            ccp(pos.x - width * 0.5f, pos.y + height * 0.5f),
+            ccp(pos.x + width * 0.5f, pos.y + height * 0.5f),
+            ccp(pos.x + width * 0.5f, pos.y - height * 0.5f)
         };
 
         float minX = 999999.f;
@@ -401,7 +384,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         float maxX = -999999.f;
         float maxY = -999999.f;
 
-        // Convert player-parent coordinates into object-layer coordinates.
         for (int i = 0; i < 4; i++) {
             CCPoint world =
                 playerParent->convertToWorldSpace(corners[i]);
@@ -412,6 +394,49 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             minX = std::min(minX, local.x);
             minY = std::min(minY, local.y);
             maxX = std::max(maxX, local.x);
+            maxY = std::max(maxY, local.y);
+        }
+
+        CCRect playerRect(
+            minX,
+            minY,
+            maxX - minX,
+            maxY - minY
+        );
+
+        m_fields->projection.drawPlayer(playerRect);
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+
+        if (!m_objectLayer || !m_player1)
+            return;
+
+        // Scan a region around and ahead of the player.
+        CCRect playerRect = m_player1->getObjectRect();
+
+        CCRect scanArea(
+            playerRect.getMinX() - 200.f,
+            playerRect.getMinY() - 400.f,
+            1400.f,
+            800.f
+        );
+
+        m_fields->scanner.scan(this, scanArea);
+
+        if (
+            m_player1->m_isDead &&
+            getGapAnalyzer().isAttemptActive()
+        ) {
+            finishPlaybackAttempt(false, false);
+        }
+
+        m_fields->projection.clear();
+        drawPlayerProjection();
+    }
+};
+
             maxY = std::max(maxY, local.y);
         }
 

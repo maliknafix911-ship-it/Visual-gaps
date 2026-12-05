@@ -1,10 +1,66 @@
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
+
+#include "MacroRecorder.hpp"
+
+#include <cmath>
 
 using namespace geode::prelude;
 
+// Records button presses and simulation snapshots.
+class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
+
+    void handleButton(
+        bool down,
+        int button,
+        bool isPlayer1
+    ) {
+        GJBaseGameLayer::handleButton(
+            down,
+            button,
+            isPlayer1
+        );
+
+        if (isPlayer1) {
+            getMacroRecorder().recordInput(
+                getMacroTick(),
+                button,
+                down
+            );
+        }
+    }
+
+    void processCommands(
+        float dt,
+        bool isHalfTick,
+        bool isLastTick
+    ) {
+        GJBaseGameLayer::processCommands(
+            dt,
+            isHalfTick,
+            isLastTick
+        );
+
+        auto& recorder = getMacroRecorder();
+
+        if (!recorder.isRecording())
+            return;
+
+        // Half steps count as one; full steps count as two.
+        advanceMacroTick(isHalfTick ? 1 : 2);
+
+        recorder.recordSnapshot(
+            getMacroTick(),
+            m_player1
+        );
+    }
+};
+
+// Existing Visual Gaps drawing layer.
 class $modify(VisualGapsPlayLayer, PlayLayer) {
+
     struct Fields {
         CCDrawNode* safeNode = nullptr;
         CCDrawNode* hazardNode = nullptr;
@@ -17,8 +73,13 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         bool useReplay,
         bool dontCreateObjects
     ) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects))
+        if (!PlayLayer::init(
+            level,
+            useReplay,
+            dontCreateObjects
+        )) {
             return false;
+        }
 
         auto addLayer = [&](CCDrawNode*& node, int z) {
             node = CCDrawNode::create();
@@ -44,10 +105,12 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             m_player1->getRotation()
         );
 
-        float w = m_player1->getContentSize().width *
+        float w =
+            m_player1->getContentSize().width *
             m_player1->getScaleX() * 0.5f;
 
-        float h = m_player1->getContentSize().height *
+        float h =
+            m_player1->getContentSize().height *
             m_player1->getScaleY() * 0.5f;
 
         CCPoint corners[4] = {
@@ -69,7 +132,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             );
         }
 
-        // Cyan edge, no white outline.
         m_fields->outlineNode->drawPolygon(
             points,
             4,
@@ -78,7 +140,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             ccc4f(0.0f, 0.85f, 1.0f, 1.0f)
         );
 
-        // Solid navy blue cube projection.
         m_fields->playerNode->drawPolygon(
             points,
             4,

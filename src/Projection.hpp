@@ -12,18 +12,28 @@ public:
 
     void clear();
 
+    // Existing rectangle drawing.
     void drawLethal(CCRect const& rect);
     void drawSafe(CCRect const& rect);
     void drawPlayer(CCRect const& rect);
 
-    // Draw multiple detected lethal regions.
+    // Existing region drawing.
     void drawLethalRegions(
         std::vector<CCRect> const& regions
     );
 
-    // Draw multiple safe regions.
     void drawSafeRegions(
         std::vector<CCRect> const& regions
+    );
+
+    // New polygon-based hazard drawing.
+    void drawLethalPolygon(
+        std::vector<CCPoint> const& points
+    );
+
+    // New polygon-based safe-region drawing.
+    void drawSafePolygon(
+        std::vector<CCPoint> const& points
     );
 
 private:
@@ -35,6 +45,14 @@ private:
     void drawRect(
         CCDrawNode* node,
         CCRect const& rect,
+        ccColor4F fill,
+        ccColor4F border
+    );
+
+    // Shared polygon renderer.
+    void drawPolygon(
+        CCDrawNode* node,
+        std::vector<CCPoint> const& points,
         ccColor4F fill,
         ccColor4F border
     );

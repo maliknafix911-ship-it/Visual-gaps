@@ -1,100 +1,12 @@
 
 #include "CollisionScanner.hpp"
 
-#include <algorithm>
 #include <cmath>
-#include <utility>
 #include <vector>
 
 namespace {
 
-float cross(
-    CCPoint const& o,
-    CCPoint const& a,
-    CCPoint const& b
-) {
-    return
-        (a.x - o.x) * (b.y - o.y) -
-        (a.y - o.y) * (b.x - o.x);
-}
-
-std::vector<CCPoint> makeConvexHull(
-    std::vector<CCPoint> points
-) {
-    if (points.size() <= 2)
-        return points;
-
-    std::sort(
-        points.begin(),
-        points.end(),
-        [](CCPoint const& a, CCPoint const& b) {
-            if (a.x != b.x)
-                return a.x < b.x;
-            return a.y < b.y;
-        }
-    );
-
-    std::vector<CCPoint> hull;
-
-    for (auto const& point : points) {
-        while (
-            hull.size() >= 2 &&
-            cross(
-                hull[hull.size() - 2],
-                hull.back(),
-                point
-            ) <= 0.f
-        ) {
-            hull.pop_back();
-        }
-
-        hull.push_back(point);
-    }
-
-    std::size_t lowerSize = hull.size();
-
-    for (
-        int i = static_cast<int>(points.size()) - 2;
-        i >= 0;
-        --i
-    ) {
-        auto const& point = points[i];
-
-        while (
-            hull.size() > lowerSize &&
-            cross(
-                hull[hull.size() - 2],
-                hull.back(),
-                point
-            ) <= 0.f
-        ) {
-            hull.pop_back();
-        }
-
-        hull.push_back(point);
-    }
-
-    if (hull.size() > 1)
-        hull.pop_back();
-
-    return hull;
-}
-
-bool rectanglesTouch(
-    CCRect const& a,
-    CCRect const& b
-) {
-    return
-        a.getMinX() <= b.getMaxX() &&
-        a.getMaxX() >= b.getMinX() &&
-        a.getMinY() <= b.getMaxY() &&
-        a.getMaxY() >= b.getMinY();
-}
-
-CCRect paddedRect(
-    CCRect const& rect,
-    float padding
-) {
+CCRect paddedRect(CCRect const& rect, float padding) {
     return CCRect(
         rect.getMinX() - padding,
         rect.getMinY() - padding,
@@ -147,14 +59,8 @@ std::vector<CCPoint> makeHazardPolygon(
                 (i % 2 == 0) ? 1.f : 0.78f;
 
             polygon.push_back(ccp(
-                centerX +
-                    std::cos(angle) *
-                    radiusX *
-                    radiusFactor,
-                centerY +
-                    std::sin(angle) *
-                    radiusY *
-                    radiusFactor
+                centerX + std::cos(angle) * radiusX * radiusFactor,
+                centerY + std::sin(angle) * radiusY * radiusFactor
             ));
         }
     }
@@ -186,9 +92,7 @@ std::vector<CCPoint> makeHazardPolygon(
 
 }
 
-// ============================================================
 // Hazard identification
-// ============================================================
 
 bool CollisionScanner::isHazardID(int objectID) const {
     switch (objectID) {
@@ -237,7 +141,6 @@ bool CollisionScanner::isHazardID(int objectID) const {
         case 1705:
         case 1706:
         case 1707:
-
         case 1708:
         case 1709:
         case 1710:
@@ -276,9 +179,7 @@ bool CollisionScanner::isHazardID(int objectID) const {
     }
 }
 
-// ============================================================
 // Scanning
-// ============================================================
 
 void CollisionScanner::scan(
     GJBaseGameLayer* layer,
@@ -301,12 +202,8 @@ void CollisionScanner::scan(
 
         CCRect rect = object->getObjectRect();
 
-        if (
-            rect.size.width <= 0.f ||
-            rect.size.height <= 0.f
-        ) {
+        if (rect.size.width <= 0.f || rect.size.height <= 0.f)
             continue;
-        }
 
         bool overlaps =
             rect.getMaxX() >= area.getMinX() &&
@@ -318,12 +215,9 @@ void CollisionScanner::scan(
             continue;
 
         ScannedObject scanned;
-
         scanned.objectID = object->m_objectID;
         scanned.rect = rect;
-        scanned.isLethal = isHazardID(
-            object->m_objectID
-        );
+        scanned.isLethal = isHazardID(object->m_objectID);
 
         m_objects.push_back(scanned);
     }
@@ -333,9 +227,7 @@ void CollisionScanner::clear() {
     m_objects.clear();
 }
 
-// ============================================================
 // Object access
-// ============================================================
 
 std::vector<ScannedObject> const&
 CollisionScanner::getObjects() const {
@@ -354,9 +246,7 @@ CollisionScanner::getHazards() const {
     return hazards;
 }
 
-// ============================================================
 // Danger rectangles
-// ============================================================
 
 std::vector<CCRect> CollisionScanner::getDangerRegions(
     float padding
@@ -364,129 +254,34 @@ std::vector<CCRect> CollisionScanner::getDangerRegions(
     std::vector<CCRect> regions;
 
     for (auto const& object : m_objects) {
-        if (!object.isLethal)
-            continue;
-
-        regions.push_back(
-            paddedRect(object.rect, padding)
-        );
+        if (object.isLethal)
+            regions.push_back(paddedRect(object.rect, padding));
     }
 
     return regions;
 }
 
-// ============================================================
-// Connected danger polygons
-// ============================================================
+// Individual danger polygons.
+// Hazards are deliberately NOT merged with convex hulls.
 
 std::vector<std::vector<CCPoint>>
 CollisionScanner::getDangerPolygons(float padding) const {
-    std::vector<ScannedObject> hazards;
-
-    for (auto const& object : m_objects) {
-        if (object.isLethal)
-            hazards.push_back(object);
-    }
-
     std::vector<std::vector<CCPoint>> result;
 
-    if (hazards.empty())
-        return result;
-
-    std::vector<CCRect> bounds;
-    std::vector<std::vector<CCPoint>> shapes;
-
-    for (auto const& hazard : hazards) {
-        bounds.push_back(
-            paddedRect(hazard.rect, padding)
-        );
-
-        shapes.push_back(
-            makeHazardPolygon(hazard, padding)
-        );
-    }
-
-    std::vector<bool> visited(
-        hazards.size(),
-        false
-    );
-
-    // Find connected groups of touching danger regions.
-    for (
-        std::size_t start = 0;
-        start < hazards.size();
-        start++
-    ) {
-        if (visited[start])
+    for (auto const& object : m_objects) {
+        if (!object.isLethal)
             continue;
 
-        std::vector<std::size_t> group;
-        std::vector<std::size_t> pending;
+        auto polygon = makeHazardPolygon(object, padding);
 
-        pending.push_back(start);
-        visited[start] = true;
-
-        while (!pending.empty()) {
-            std::size_t current = pending.back();
-            pending.pop_back();
-
-            group.push_back(current);
-
-            for (
-                std::size_t other = 0;
-                other < hazards.size();
-                other++
-            ) {
-                if (visited[other])
-                    continue;
-
-                if (
-                    rectanglesTouch(
-                        bounds[current],
-                        bounds[other]
-                    )
-                ) {
-                    visited[other] = true;
-                    pending.push_back(other);
-                }
-            }
-        }
-
-        // Keep the original hazard shape when it is alone.
-        if (group.size() == 1) {
-            result.push_back(
-                shapes[group[0]]
-            );
-
-            continue;
-        }
-
-        // Combine nearby hazards into one connected shape.
-        std::vector<CCPoint> combinedPoints;
-
-        for (std::size_t index : group) {
-            for (auto const& point : shapes[index]) {
-                combinedPoints.push_back(point);
-            }
-        }
-
-        auto connectedShape = makeConvexHull(
-            std::move(combinedPoints)
-        );
-
-        if (connectedShape.size() >= 3) {
-            result.push_back(
-                std::move(connectedShape)
-            );
-        }
+        if (polygon.size() >= 3)
+            result.push_back(std::move(polygon));
     }
 
     return result;
 }
 
-// ============================================================
 // Counts
-// ============================================================
 
 std::size_t CollisionScanner::getObjectCount() const {
     return m_objects.size();

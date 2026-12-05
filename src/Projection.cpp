@@ -2,6 +2,84 @@
 #include "Projection.hpp"
 
 #include <algorithm>
+#include <vector>
+
+// Calculate the 2D cross product.
+static float cross(
+    CCPoint const& origin,
+    CCPoint const& a,
+    CCPoint const& b
+) {
+    return
+        (a.x - origin.x) * (b.y - origin.y) -
+        (a.y - origin.y) * (b.x - origin.x);
+}
+
+// Build the convex hull around a collection of points.
+static std::vector<CCPoint> makeConvexHull(
+    std::vector<CCPoint> points
+) {
+    if (points.size() <= 3)
+        return points;
+
+    std::sort(
+        points.begin(),
+        points.end(),
+        [](CCPoint const& a, CCPoint const& b) {
+            if (a.x != b.x)
+                return a.x < b.x;
+
+            return a.y < b.y;
+        }
+    );
+
+    std::vector<CCPoint> hull;
+
+    // Lower half.
+    for (auto const& point : points) {
+        while (
+            hull.size() >= 2 &&
+            cross(
+                hull[hull.size() - 2],
+                hull[hull.size() - 1],
+                point
+            ) <= 0.f
+        ) {
+            hull.pop_back();
+        }
+
+        hull.push_back(point);
+    }
+
+    // Upper half.
+    std::size_t lowerSize = hull.size();
+
+    for (
+        int i = static_cast<int>(points.size()) - 2;
+        i >= 0;
+        --i
+    ) {
+        auto const& point = points[i];
+
+        while (
+            hull.size() > lowerSize &&
+            cross(
+                hull[hull.size() - 2],
+                hull[hull.size() - 1],
+                point
+            ) <= 0.f
+        ) {
+            hull.pop_back();
+        }
+
+        hull.push_back(point);
+    }
+
+    if (hull.size() > 1)
+        hull.pop_back();
+
+    return hull;
+}
 
 bool Projection::init(CCNode* parent) {
     if (!parent)
@@ -159,6 +237,7 @@ void Projection::drawPlayer(CCRect const& rect) {
     );
 }
 
+// Draw the historical hitbox trail using swept polygons.
 void Projection::drawHitboxTrail(
     std::vector<CCRect> const& history
 ) {
@@ -169,44 +248,50 @@ void Projection::drawHitboxTrail(
         auto const& previous = history[i - 1];
         auto const& current = history[i];
 
-        float alpha =
-            0.08f +
-            0.42f *
+        // Ignore invalid hitboxes.
+        if (
+            previous.size.width <= 0.f ||
+            previous.size.height <= 0.f ||
+            current.size.width <= 0.f ||
+            current.size.height <= 0.f
+        ) {
+            continue;
+        }
+
+        // Get the four corners of the previous hitbox.
+        std::vector<CCPoint> points = {
+            ccp(previous.getMinX(), previous.getMinY()),
+            ccp(previous.getMinX(), previous.getMaxY()),
+            ccp(previous.getMaxX(), previous.getMaxY()),
+            ccp(previous.getMaxX(), previous.getMinY()),
+
+            // Get the four corners of the current hitbox.
+            ccp(current.getMinX(), current.getMinY()),
+            ccp(current.getMinX(), current.getMaxY()),
+            ccp(current.getMaxX(), current.getMaxY()),
+            ccp(current.getMaxX(), current.getMinY())
+        };
+
+        // Calculate the smallest convex polygon containing
+        // both hitboxes.
+        auto hull = makeConvexHull(points);
+
+        if (hull.size() < 3)
+            continue;
+
+        // Older trail sections are more transparent.
+        float progress =
             static_cast<float>(i) /
             static_cast<float>(history.size() - 1);
 
-        float minX = std::min(
-            previous.getMinX(),
-            current.getMinX()
-        );
+        float alpha = 0.08f + 0.42f * progress;
 
-        float minY = std::min(
-            previous.getMinY(),
-            current.getMinY()
-        );
-
-        float maxX = std::max(
-            previous.getMaxX(),
-            current.getMaxX()
-        );
-
-        float maxY = std::max(
-            previous.getMaxY(),
-            current.getMaxY()
-        );
-
-        CCRect segment(
-            minX,
-            minY,
-            maxX - minX,
-            maxY - minY
-        );
-
-        drawRect(
+        // Draw a filled blue trail segment without a visible border.
+        drawPolygon(
             m_trailNode,
-            segment,
+            hull,
             ccc4f(0.05f, 0.35f, 1.f, alpha),
-            ccc4f(0.1f, 0.65f, 1.f, alpha)
+            ccc4f(0.f, 0.f, 0.f, 0.f)
         );
     }
 }

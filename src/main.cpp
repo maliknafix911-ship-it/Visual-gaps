@@ -12,13 +12,12 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 using namespace geode::prelude;
 
-// Prevent playback inputs from being recorded again.
 static bool g_macroInjecting = false;
 
-// Playback verification data.
 static size_t g_verificationIndex = 0;
 static size_t g_verifiedSnapshots = 0;
 static size_t g_mismatchedSnapshots = 0;
@@ -41,7 +40,6 @@ static void resetVerification() {
     g_verificationStarted = false;
 }
 
-// Compare actual player state against recorded snapshots.
 static void verifySnapshot(
     uint64_t tick,
     PlayerObject* player
@@ -110,7 +108,6 @@ static void verifySnapshot(
     }
 }
 
-// Display compact attempt and verification results.
 static void showAttemptResult(GapResult result) {
     auto& analyzer = getGapAnalyzer();
 
@@ -303,7 +300,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         return true;
     }
 
-    // Restart macro playback when the level restarts.
     void resetLevel() {
         auto& player = getMacroPlayer();
         bool restartMacro = player.isPlaying();
@@ -408,40 +404,13 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         m_fields->projection.drawPlayer(playerRect);
     }
 
-    // Temporary rendering test.
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
 
         if (!m_objectLayer || !m_player1)
             return;
 
-        m_fields->projection.clear();
-
-        // Draw a red test square around the player.
-        CCNode* parent = m_player1->getParent();
-
-        if (parent) {
-            CCPoint world = parent->convertToWorldSpace(
-                m_player1->getPosition()
-            );
-
-            CCPoint local =
-                m_objectLayer->convertToNodeSpace(world);
-
-            CCRect testRect(
-                local.x - 30.f,
-                local.y - 30.f,
-                60.f,
-                60.f
-            );
-
-            m_fields->projection.drawLethal(testRect);
-        }
-
-        // Keep the player projection enabled.
-        drawPlayerProjection();
-
-        // Scan nearby objects.
+        // Scan objects around and ahead of the player.
         CCRect playerRect = m_player1->getObjectRect();
 
         CCRect scanArea(
@@ -459,5 +428,26 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         ) {
             finishPlaybackAttempt(false, false);
         }
+
+        // Clear previous frame's drawings.
+        m_fields->projection.clear();
+
+        // Collect detected lethal rectangles.
+        std::vector<CCRect> hazardRegions;
+
+        auto const& hazards =
+            m_fields->scanner.getHazards();
+
+        for (auto const& hazard : hazards) {
+            hazardRegions.push_back(hazard.rect);
+        }
+
+        // Draw detected hazards in red.
+        m_fields->projection.drawLethalRegions(
+            hazardRegions
+        );
+
+        // Draw the player in navy with a cyan outline.
+        drawPlayerProjection();
     }
 };

@@ -279,7 +279,12 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
     struct Fields {
         Projection projection;
         CollisionScanner scanner;
+
+        // Stores the recent player hitboxes.
+        std::vector<CCRect> hitboxHistory;
     };
+
+    static constexpr std::size_t MAX_TRAIL_SAMPLES = 30;
 
     bool init(
         GJGameLevel* level,
@@ -307,6 +312,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         PlayLayer::resetLevel();
 
         m_fields->scanner.clear();
+        m_fields->hitboxHistory.clear();
 
         if (restartMacro) {
             resetMacroTick();
@@ -344,20 +350,21 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             finishPlaybackAttempt(true, true);
     }
 
-    // Draw a fixed, non-rotating player projection.
-    void drawPlayerProjection() {
+    // Calculate the fixed, non-rotating player hitbox
+    // in object-layer coordinates.
+    bool getPlayerProjectionRect(CCRect& result) {
         if (
             !m_player1 ||
             m_player1->m_isDead ||
             !m_objectLayer
         ) {
-            return;
+            return false;
         }
 
         CCNode* playerParent = m_player1->getParent();
 
         if (!playerParent)
-            return;
+            return false;
 
         CCPoint pos = m_player1->getPosition();
 
@@ -368,6 +375,9 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         float height =
             m_player1->getContentSize().height *
             m_player1->getScaleY();
+
+        if (width <= 0.f || height <= 0.f)
+            return false;
 
         CCPoint corners[4] = {
             ccp(pos.x - width * 0.5f, pos.y - height * 0.5f),
@@ -394,14 +404,42 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             maxY = std::max(maxY, local.y);
         }
 
-        CCRect playerRect(
+        result = CCRect(
             minX,
             minY,
             maxX - minX,
             maxY - minY
         );
 
-        m_fields->projection.drawPlayer(playerRect);
+        return true;
+    }
+
+    // Draw the fixed player box.
+    void drawPlayerProjection() {
+        CCRect playerRect;
+
+        if (getPlayerProjectionRect(playerRect))
+            m_fields->projection.drawPlayer(playerRect);
+    }
+
+    // Record the current hitbox and keep only the
+    // most recent MAX_TRAIL_SAMPLES positions.
+    void updateHitboxHistory() {
+        CCRect currentRect;
+
+        if (!getPlayerProjectionRect(currentRect))
+            return;
+
+        m_fields->hitboxHistory.push_back(currentRect);
+
+        if (
+            m_fields->hitboxHistory.size() >
+            MAX_TRAIL_SAMPLES
+        ) {
+            m_fields->hitboxHistory.erase(
+                m_fields->hitboxHistory.begin()
+            );
+        }
     }
 
     void postUpdate(float dt) {
@@ -429,8 +467,22 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             finishPlaybackAttempt(false, false);
         }
 
-        // Clear previous frame's drawings.
+        // Clear the previous frame's drawings.
         m_fields->projection.clear();
+
+        // Remove trail history when the player dies.
+        if (m_player1->m_isDead) {
+            m_fields->hitboxHistory.clear();
+            return;
+        }
+
+        // Record this frame's player hitbox.
+        updateHitboxHistory();
+
+        // Draw the historical blue hitbox trail.
+        m_fields->projection.drawHitboxTrail(
+            m_fields->hitboxHistory
+        );
 
         // Generate approximate polygon-shaped danger regions.
         auto dangerPolygons =
@@ -441,7 +493,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             m_fields->projection.drawLethalPolygon(polygon);
         }
 
-        // Draw the player in navy with a cyan outline.
+        // Draw the current player box.
         drawPlayerProjection();
     }
 };

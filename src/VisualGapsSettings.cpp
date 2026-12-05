@@ -1,12 +1,8 @@
 
 #include "VisualGapsSettings.hpp"
 #include "MacroRecorder.hpp"
-#include "MacroPlayer.hpp"
 
 using namespace geode::prelude;
-
-static MacroRecorder g_recorder;
-static MacroPlayer g_player;
 
 static const char* MACRO_FILE = "visual-gaps-macro.txt";
 
@@ -23,7 +19,6 @@ VisualGapsSettings* VisualGapsSettings::create() {
 }
 
 bool VisualGapsSettings::init() {
-    // Smaller popup so the close button stays on screen.
     if (!Popup::init(300.f, 280.f)) {
         return false;
     }
@@ -65,10 +60,14 @@ bool VisualGapsSettings::init() {
         }
 
         auto offSprite =
-            CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png");
+            CCSprite::createWithSpriteFrameName(
+                "GJ_checkOff_001.png"
+            );
 
         auto onSprite =
-            CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png");
+            CCSprite::createWithSpriteFrameName(
+                "GJ_checkOn_001.png"
+            );
 
         if (!offSprite || !onSprite) {
             continue;
@@ -88,7 +87,10 @@ bool VisualGapsSettings::init() {
         toggle->setTag(i);
 
         toggle->toggle(
-            Mod::get()->getSavedValue<bool>(keys[i], true)
+            Mod::get()->getSavedValue<bool>(
+                keys[i],
+                true
+            )
         );
 
         toggle->setPosition(ccp(120.f, y));
@@ -96,10 +98,12 @@ bool VisualGapsSettings::init() {
     }
 
     // Macro buttons
-    auto addButton = [&](const char* name,
-                         SEL_MenuHandler callback,
-                         float x,
-                         float y) {
+    auto addButton = [&](
+        const char* name,
+        SEL_MenuHandler callback,
+        float x,
+        float y
+    ) {
         auto sprite = ButtonSprite::create(name);
 
         if (!sprite) {
@@ -123,25 +127,29 @@ bool VisualGapsSettings::init() {
     addButton(
         "Start Recording",
         menu_selector(VisualGapsSettings::onStartRecording),
-        -75.f, -70.f
+        -75.f,
+        -70.f
     );
 
     addButton(
         "Stop & Save",
         menu_selector(VisualGapsSettings::onStopRecording),
-        75.f, -70.f
+        75.f,
+        -70.f
     );
 
     addButton(
         "Play Macro",
         menu_selector(VisualGapsSettings::onPlayMacro),
-        -75.f, -110.f
+        -75.f,
+        -110.f
     );
 
     addButton(
         "Stop Playback",
         menu_selector(VisualGapsSettings::onStopPlayback),
-        75.f, -110.f
+        75.f,
+        -110.f
     );
 
     return true;
@@ -168,7 +176,10 @@ void VisualGapsSettings::onToggle(CCObject* sender) {
 }
 
 void VisualGapsSettings::onStartRecording(CCObject*) {
-    g_recorder.start(0, "Current Level");
+    getMacroRecorder().start(
+        0,
+        "Current Level"
+    );
 
     FLAlertLayer::create(
         "Visual Gaps",
@@ -178,42 +189,33 @@ void VisualGapsSettings::onStartRecording(CCObject*) {
 }
 
 void VisualGapsSettings::onStopRecording(CCObject*) {
-    g_recorder.stop();
+    auto& recorder = getMacroRecorder();
 
-    bool saved = g_recorder.save(MACRO_FILE);
+    recorder.stop();
+
+    bool saved = recorder.save(MACRO_FILE);
 
     FLAlertLayer::create(
         "Visual Gaps",
-        saved ? "Macro saved." : "Could not save macro.",
+        saved
+            ? "Macro saved successfully."
+            : "Could not save macro.",
         "OK"
     )->show();
 }
 
 void VisualGapsSettings::onPlayMacro(CCObject*) {
-    if (g_player.load(MACRO_FILE)) {
-        g_player.start();
-
-        FLAlertLayer::create(
-            "Visual Gaps",
-            "Macro loaded. Gameplay playback is not connected yet.",
-            "OK"
-        )->show();
-    }
-    else {
-        FLAlertLayer::create(
-            "Visual Gaps",
-            "No saved macro found.",
-            "OK"
-        )->show();
-    }
+    FLAlertLayer::create(
+        "Visual Gaps",
+        "Macro playback is not connected yet.",
+        "OK"
+    )->show();
 }
 
 void VisualGapsSettings::onStopPlayback(CCObject*) {
-    g_player.stop();
-
     FLAlertLayer::create(
         "Visual Gaps",
-        "Playback stopped.",
+        "Macro playback is not connected yet.",
         "OK"
     )->show();
 }

@@ -36,20 +36,11 @@ public:
     void start(int levelID, std::string levelName);
     void stop();
 
-    void recordInput(
-        uint64_t tick,
-        int button,
-        bool pressed
-    );
-
-    void recordSnapshot(
-        uint64_t tick,
-        PlayerObject* player
-    );
+    void recordInput(uint64_t tick, int button, bool pressed);
+    void recordSnapshot(uint64_t tick, PlayerObject* player);
 
     bool save(std::string const& filename) const;
     bool isRecording() const;
-
     MacroData const& getData() const;
 
 private:
@@ -57,5 +48,8 @@ private:
     MacroData m_data;
 };
 
-// Shared recorder used by the menu and gameplay.
 MacroRecorder& getMacroRecorder();
+
+uint64_t getMacroTick();
+void resetMacroTick();
+void advanceMacroTick(uint64_t amount);

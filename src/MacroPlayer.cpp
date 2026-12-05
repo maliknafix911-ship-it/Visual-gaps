@@ -7,13 +7,18 @@
 #include <sstream>
 #include <utility>
 
+MacroPlayer& getMacroPlayer() {
+    static MacroPlayer player;
+    return player;
+}
+
 bool MacroPlayer::load(std::string const& filename) {
     stop();
 
     if (filename.empty())
         return false;
 
-    auto path = Mod::get()->getSaveDir() / filename;
+    auto path = geode::Mod::get()->getSaveDir() / filename;
     std::ifstream file(path.string());
 
     if (!file.is_open())
@@ -81,7 +86,6 @@ bool MacroPlayer::load(std::string const& filename) {
     );
 
     m_data = std::move(loaded);
-
     m_nextInput = 0;
     m_playing = false;
 

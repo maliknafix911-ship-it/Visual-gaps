@@ -3,6 +3,7 @@
 
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <utility>
 
 static uint64_t g_macroTick = 0;
@@ -102,6 +103,11 @@ bool MacroRecorder::save(
              << input.pressed << "\n";
     }
 
+    // Preserve enough digits to reconstruct each float accurately.
+    file << std::setprecision(
+        std::numeric_limits<float>::max_digits10
+    );
+
     for (auto const& snapshot : m_data.snapshots) {
         file << "S "
              << snapshot.tick << " "
@@ -112,8 +118,13 @@ bool MacroRecorder::save(
              << snapshot.isDead << "\n";
     }
 
+    file.flush();
+
+    if (!file.good())
+        return false;
+
     file.close();
-    return file.good();
+    return !file.fail();
 }
 
 bool MacroRecorder::isRecording() const {

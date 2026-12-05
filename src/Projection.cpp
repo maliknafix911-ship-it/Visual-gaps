@@ -4,18 +4,16 @@
 #include <algorithm>
 #include <vector>
 
-// Calculate the 2D cross product.
 static float cross(
-    CCPoint const& origin,
+    CCPoint const& o,
     CCPoint const& a,
     CCPoint const& b
 ) {
     return
-        (a.x - origin.x) * (b.y - origin.y) -
-        (a.y - origin.y) * (b.x - origin.x);
+        (a.x - o.x) * (b.y - o.y) -
+        (a.y - o.y) * (b.x - o.x);
 }
 
-// Build the convex hull around a collection of points.
 static std::vector<CCPoint> makeConvexHull(
     std::vector<CCPoint> points
 ) {
@@ -28,50 +26,33 @@ static std::vector<CCPoint> makeConvexHull(
         [](CCPoint const& a, CCPoint const& b) {
             if (a.x != b.x)
                 return a.x < b.x;
-
             return a.y < b.y;
         }
     );
 
     std::vector<CCPoint> hull;
 
-    // Lower half.
     for (auto const& point : points) {
         while (
             hull.size() >= 2 &&
-            cross(
-                hull[hull.size() - 2],
-                hull[hull.size() - 1],
-                point
-            ) <= 0.f
+            cross(hull[hull.size() - 2], hull.back(), point) <= 0.f
         ) {
             hull.pop_back();
         }
-
         hull.push_back(point);
     }
 
-    // Upper half.
     std::size_t lowerSize = hull.size();
 
-    for (
-        int i = static_cast<int>(points.size()) - 2;
-        i >= 0;
-        --i
-    ) {
+    for (int i = static_cast<int>(points.size()) - 2; i >= 0; --i) {
         auto const& point = points[i];
 
         while (
             hull.size() > lowerSize &&
-            cross(
-                hull[hull.size() - 2],
-                hull[hull.size() - 1],
-                point
-            ) <= 0.f
+            cross(hull[hull.size() - 2], hull.back(), point) <= 0.f
         ) {
             hull.pop_back();
         }
-
         hull.push_back(point);
     }
 
@@ -117,20 +98,11 @@ bool Projection::init(CCNode* parent) {
 }
 
 void Projection::clear() {
-    if (m_safeNode)
-        m_safeNode->clear();
-
-    if (m_hazardNode)
-        m_hazardNode->clear();
-
-    if (m_trailNode)
-        m_trailNode->clear();
-
-    if (m_playerNode)
-        m_playerNode->clear();
-
-    if (m_outlineNode)
-        m_outlineNode->clear();
+    if (m_safeNode) m_safeNode->clear();
+    if (m_hazardNode) m_hazardNode->clear();
+    if (m_trailNode) m_trailNode->clear();
+    if (m_playerNode) m_playerNode->clear();
+    if (m_outlineNode) m_outlineNode->clear();
 }
 
 void Projection::drawRect(
@@ -139,13 +111,8 @@ void Projection::drawRect(
     ccColor4F fill,
     ccColor4F border
 ) {
-    if (
-        !node ||
-        rect.size.width <= 0.f ||
-        rect.size.height <= 0.f
-    ) {
+    if (!node || rect.size.width <= 0.f || rect.size.height <= 0.f)
         return;
-    }
 
     CCPoint points[4] = {
         ccp(rect.getMinX(), rect.getMinY()),
@@ -154,13 +121,7 @@ void Projection::drawRect(
         ccp(rect.getMaxX(), rect.getMinY())
     };
 
-    node->drawPolygon(
-        points,
-        4,
-        fill,
-        1.f,
-        border
-    );
+    node->drawPolygon(points, 4, fill, 1.f, border);
 }
 
 void Projection::drawPolygon(
@@ -185,8 +146,8 @@ void Projection::drawLethal(CCRect const& rect) {
     drawRect(
         m_hazardNode,
         rect,
-        ccc4f(1.f, 0.02f, 0.04f, 0.42f),
-        ccc4f(1.f, 0.15f, 0.15f, 0.9f)
+        ccc4f(1.f, 0.02f, 0.04f, 0.20f),
+        ccc4f(1.f, 0.12f, 0.15f, 0.55f)
     );
 }
 
@@ -194,8 +155,8 @@ void Projection::drawSafe(CCRect const& rect) {
     drawRect(
         m_safeNode,
         rect,
-        ccc4f(0.05f, 1.f, 0.2f, 0.3f),
-        ccc4f(0.15f, 1.f, 0.35f, 0.8f)
+        ccc4f(0.05f, 1.f, 0.2f, 0.18f),
+        ccc4f(0.15f, 1.f, 0.35f, 0.4f)
     );
 }
 
@@ -205,8 +166,8 @@ void Projection::drawLethalPolygon(
     drawPolygon(
         m_hazardNode,
         points,
-        ccc4f(1.f, 0.02f, 0.04f, 0.42f),
-        ccc4f(1.f, 0.15f, 0.15f, 0.9f)
+        ccc4f(1.f, 0.02f, 0.04f, 0.20f),
+        ccc4f(1.f, 0.12f, 0.15f, 0.55f)
     );
 }
 
@@ -216,8 +177,8 @@ void Projection::drawSafePolygon(
     drawPolygon(
         m_safeNode,
         points,
-        ccc4f(0.05f, 1.f, 0.2f, 0.3f),
-        ccc4f(0.15f, 1.f, 0.35f, 0.8f)
+        ccc4f(0.05f, 1.f, 0.2f, 0.18f),
+        ccc4f(0.15f, 1.f, 0.35f, 0.4f)
     );
 }
 
@@ -225,7 +186,7 @@ void Projection::drawPlayer(CCRect const& rect) {
     drawRect(
         m_playerNode,
         rect,
-        ccc4f(0.015f, 0.035f, 0.16f, 1.f),
+        ccc4f(0.015f, 0.035f, 0.16f, 0.95f),
         ccc4f(0.f, 0.f, 0.f, 0.f)
     );
 
@@ -237,18 +198,16 @@ void Projection::drawPlayer(CCRect const& rect) {
     );
 }
 
-// Draw the historical hitbox trail using swept polygons.
 void Projection::drawHitboxTrail(
     std::vector<CCRect> const& history
 ) {
     if (!m_trailNode || history.size() < 2)
         return;
 
-    for (std::size_t i = 1; i < history.size(); i++) {
+    for (std::size_t i = 1; i < history.size(); ++i) {
         auto const& previous = history[i - 1];
         auto const& current = history[i];
 
-        // Ignore invalid hitboxes.
         if (
             previous.size.width <= 0.f ||
             previous.size.height <= 0.f ||
@@ -258,35 +217,29 @@ void Projection::drawHitboxTrail(
             continue;
         }
 
-        // Get the four corners of the previous hitbox.
         std::vector<CCPoint> points = {
             ccp(previous.getMinX(), previous.getMinY()),
             ccp(previous.getMinX(), previous.getMaxY()),
             ccp(previous.getMaxX(), previous.getMaxY()),
             ccp(previous.getMaxX(), previous.getMinY()),
 
-            // Get the four corners of the current hitbox.
             ccp(current.getMinX(), current.getMinY()),
             ccp(current.getMinX(), current.getMaxY()),
             ccp(current.getMaxX(), current.getMaxY()),
             ccp(current.getMaxX(), current.getMinY())
         };
 
-        // Calculate the smallest convex polygon containing
-        // both hitboxes.
         auto hull = makeConvexHull(points);
 
         if (hull.size() < 3)
             continue;
 
-        // Older trail sections are more transparent.
         float progress =
             static_cast<float>(i) /
             static_cast<float>(history.size() - 1);
 
-        float alpha = 0.08f + 0.42f * progress;
+        float alpha = 0.06f + 0.30f * progress;
 
-        // Draw a filled blue trail segment without a visible border.
         drawPolygon(
             m_trailNode,
             hull,

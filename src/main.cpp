@@ -4,12 +4,15 @@
 #include <Geode/modify/GJBaseGameLayer.hpp>
 
 #include "MacroRecorder.hpp"
+#include "MacroPlayer.hpp"
 
 #include <cmath>
 
 using namespace geode::prelude;
 
-// Records button presses and simulation snapshots.
+// Prevent injected playback inputs from being recorded again.
+static bool g_macroInjecting = false;
+
 class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
 
     void handleButton(
@@ -23,7 +26,11 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             isPlayer1
         );
 
-        if (isPlayer1) {
+        if (
+            isPlayer1 &&
+            !g_macroInjecting &&
+            getMacroRecorder().isRecording()
+        ) {
             getMacroRecorder().recordInput(
                 getMacroTick(),
                 button,
@@ -37,28 +44,55 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         bool isHalfTick,
         bool isLastTick
     ) {
+        auto& recorder = getMacroRecorder();
+        auto& player = getMacroPlayer();
+
+        bool recording = recorder.isRecording();
+        bool playbackWasActive = player.isPlaying();
+
+        // Inject inputs at the recorded tick before
+        // the game's normal command processing.
+        if (playbackWasActive) {
+            auto inputs = player.consumeInputsAtTick(
+                getMacroTick()
+            );
+
+            g_macroInjecting = true;
+
+            for (auto const& input : inputs) {
+                GJBaseGameLayer::handleButton(
+                    input.pressed,
+                    input.button,
+                    true
+                );
+            }
+
+            g_macroInjecting = false;
+        }
+
+        // Let Geometry Dash process its normal commands.
         GJBaseGameLayer::processCommands(
             dt,
             isHalfTick,
             isLastTick
         );
 
-        auto& recorder = getMacroRecorder();
+        // Advance our tick counter in step with the game.
+        if (dt > 0.f) {
+            if (recording || playbackWasActive) {
+                advanceMacroTick(isHalfTick ? 1 : 2);
+            }
 
-        if (!recorder.isRecording())
-            return;
-
-        // Half steps count as one; full steps count as two.
-        advanceMacroTick(isHalfTick ? 1 : 2);
-
-        recorder.recordSnapshot(
-            getMacroTick(),
-            m_player1
-        );
+            if (recording) {
+                recorder.recordSnapshot(
+                    getMacroTick(),
+                    m_player1
+                );
+            }
+        }
     }
 };
 
-// Existing Visual Gaps drawing layer.
 class $modify(VisualGapsPlayLayer, PlayLayer) {
 
     struct Fields {

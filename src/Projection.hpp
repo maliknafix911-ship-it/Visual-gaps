@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Geode/Geode.hpp>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -13,8 +14,17 @@ public:
 
     void drawLethal(CCRect const& rect);
     void drawSafe(CCRect const& rect);
-
     void drawPlayer(CCRect const& rect);
+
+    // Draw multiple detected lethal regions.
+    void drawLethalRegions(
+        std::vector<CCRect> const& regions
+    );
+
+    // Draw multiple safe regions.
+    void drawSafeRegions(
+        std::vector<CCRect> const& regions
+    );
 
 private:
     CCDrawNode* m_safeNode = nullptr;

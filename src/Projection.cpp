@@ -1,31 +1,37 @@
 
 #include "Projection.hpp"
 
+#include <algorithm>
+
 bool Projection::init(CCNode* parent) {
     if (!parent)
         return false;
 
     m_safeNode = CCDrawNode::create();
     m_hazardNode = CCDrawNode::create();
+    m_trailNode = CCDrawNode::create();
     m_playerNode = CCDrawNode::create();
     m_outlineNode = CCDrawNode::create();
 
     if (
         !m_safeNode ||
         !m_hazardNode ||
+        !m_trailNode ||
         !m_playerNode ||
         !m_outlineNode
     ) {
         return false;
     }
 
-    m_safeNode->setZOrder(9996);
-    m_hazardNode->setZOrder(9997);
+    m_safeNode->setZOrder(9995);
+    m_hazardNode->setZOrder(9996);
+    m_trailNode->setZOrder(9997);
     m_playerNode->setZOrder(9998);
     m_outlineNode->setZOrder(9999);
 
     parent->addChild(m_safeNode);
     parent->addChild(m_hazardNode);
+    parent->addChild(m_trailNode);
     parent->addChild(m_playerNode);
     parent->addChild(m_outlineNode);
 
@@ -38,6 +44,9 @@ void Projection::clear() {
 
     if (m_hazardNode)
         m_hazardNode->clear();
+
+    if (m_trailNode)
+        m_trailNode->clear();
 
     if (m_playerNode)
         m_playerNode->clear();
@@ -76,19 +85,14 @@ void Projection::drawRect(
     );
 }
 
-// Shared polygon drawing function.
 void Projection::drawPolygon(
     CCDrawNode* node,
     std::vector<CCPoint> const& points,
     ccColor4F fill,
     ccColor4F border
 ) {
-    if (
-        !node ||
-        points.size() < 3
-    ) {
+    if (!node || points.size() < 3)
         return;
-    }
 
     node->drawPolygon(
         const_cast<CCPoint*>(points.data()),
@@ -117,7 +121,6 @@ void Projection::drawSafe(CCRect const& rect) {
     );
 }
 
-// Draw an irregular red danger polygon.
 void Projection::drawLethalPolygon(
     std::vector<CCPoint> const& points
 ) {
@@ -129,7 +132,6 @@ void Projection::drawLethalPolygon(
     );
 }
 
-// Draw an irregular green safe polygon.
 void Projection::drawSafePolygon(
     std::vector<CCPoint> const& points
 ) {
@@ -142,7 +144,6 @@ void Projection::drawSafePolygon(
 }
 
 void Projection::drawPlayer(CCRect const& rect) {
-    // Dark navy player fill.
     drawRect(
         m_playerNode,
         rect,
@@ -150,13 +151,64 @@ void Projection::drawPlayer(CCRect const& rect) {
         ccc4f(0.f, 0.f, 0.f, 0.f)
     );
 
-    // Bright cyan outline.
     drawRect(
         m_outlineNode,
         rect,
         ccc4f(0.f, 0.f, 0.f, 0.f),
         ccc4f(0.f, 0.85f, 1.f, 1.f)
     );
+}
+
+void Projection::drawHitboxTrail(
+    std::vector<CCRect> const& history
+) {
+    if (!m_trailNode || history.size() < 2)
+        return;
+
+    for (std::size_t i = 1; i < history.size(); i++) {
+        auto const& previous = history[i - 1];
+        auto const& current = history[i];
+
+        float alpha =
+            0.08f +
+            0.42f *
+            static_cast<float>(i) /
+            static_cast<float>(history.size() - 1);
+
+        float minX = std::min(
+            previous.getMinX(),
+            current.getMinX()
+        );
+
+        float minY = std::min(
+            previous.getMinY(),
+            current.getMinY()
+        );
+
+        float maxX = std::max(
+            previous.getMaxX(),
+            current.getMaxX()
+        );
+
+        float maxY = std::max(
+            previous.getMaxY(),
+            current.getMaxY()
+        );
+
+        CCRect segment(
+            minX,
+            minY,
+            maxX - minX,
+            maxY - minY
+        );
+
+        drawRect(
+            m_trailNode,
+            segment,
+            ccc4f(0.05f, 0.35f, 1.f, alpha),
+            ccc4f(0.1f, 0.65f, 1.f, alpha)
+        );
+    }
 }
 
 void Projection::drawLethalRegions(

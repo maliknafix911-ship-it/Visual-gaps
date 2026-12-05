@@ -435,6 +435,25 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         drawPlayer();
     }
 };
+ields->playerNode)
+            return;
+
+        if (
+            m_player1 &&
+            m_player1->m_isDead &&
+            getGapAnalyzer().isAttemptActive()
+        ) {
+            finishPlaybackAttempt(false, false);
+        }
+
+        m_fields->safeNode->clear();
+        m_fields->hazardNode->clear();
+        m_fields->playerNode->clear();
+        m_fields->outlineNode->clear();
+
+        drawPlayer();
+    }
+};
 wPolygon(
             points,
             4,

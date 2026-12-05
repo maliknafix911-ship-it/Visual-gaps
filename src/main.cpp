@@ -348,8 +348,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             finishPlaybackAttempt(true, true);
     }
 
-    // Draw a fixed, non-rotating player projection
-    // in object-layer coordinates.
+    // Draw a fixed, non-rotating player projection.
     void drawPlayerProjection() {
         if (
             !m_player1 ||
@@ -409,13 +408,40 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         m_fields->projection.drawPlayer(playerRect);
     }
 
+    // Temporary rendering test.
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
 
         if (!m_objectLayer || !m_player1)
             return;
 
-        // Scan a region around and ahead of the player.
+        m_fields->projection.clear();
+
+        // Draw a red test square around the player.
+        CCNode* parent = m_player1->getParent();
+
+        if (parent) {
+            CCPoint world = parent->convertToWorldSpace(
+                m_player1->getPosition()
+            );
+
+            CCPoint local =
+                m_objectLayer->convertToNodeSpace(world);
+
+            CCRect testRect(
+                local.x - 30.f,
+                local.y - 30.f,
+                60.f,
+                60.f
+            );
+
+            m_fields->projection.drawLethal(testRect);
+        }
+
+        // Keep the player projection enabled.
+        drawPlayerProjection();
+
+        // Scan nearby objects.
         CCRect playerRect = m_player1->getObjectRect();
 
         CCRect scanArea(
@@ -433,8 +459,5 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         ) {
             finishPlaybackAttempt(false, false);
         }
-
-        m_fields->projection.clear();
-        drawPlayerProjection();
     }
 };

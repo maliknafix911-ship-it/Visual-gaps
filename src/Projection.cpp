@@ -10,8 +10,12 @@ bool Projection::init(CCNode* parent) {
     m_playerNode = CCDrawNode::create();
     m_outlineNode = CCDrawNode::create();
 
-    if (!m_safeNode || !m_hazardNode ||
-        !m_playerNode || !m_outlineNode) {
+    if (
+        !m_safeNode ||
+        !m_hazardNode ||
+        !m_playerNode ||
+        !m_outlineNode
+    ) {
         return false;
     }
 
@@ -48,8 +52,11 @@ void Projection::drawRect(
     ccColor4F fill,
     ccColor4F border
 ) {
-    if (!node || rect.size.width <= 0 ||
-        rect.size.height <= 0) {
+    if (
+        !node ||
+        rect.size.width <= 0.f ||
+        rect.size.height <= 0.f
+    ) {
         return;
     }
 
@@ -88,6 +95,7 @@ void Projection::drawSafe(CCRect const& rect) {
 }
 
 void Projection::drawPlayer(CCRect const& rect) {
+    // Dark navy player fill.
     drawRect(
         m_playerNode,
         rect,
@@ -95,10 +103,25 @@ void Projection::drawPlayer(CCRect const& rect) {
         ccc4f(0.f, 0.f, 0.f, 0.f)
     );
 
+    // Bright cyan outline.
     drawRect(
         m_outlineNode,
         rect,
         ccc4f(0.f, 0.f, 0.f, 0.f),
         ccc4f(0.f, 0.85f, 1.f, 1.f)
     );
+}
+
+void Projection::drawLethalRegions(
+    std::vector<CCRect> const& regions
+) {
+    for (auto const& rect : regions)
+        drawLethal(rect);
+}
+
+void Projection::drawSafeRegions(
+    std::vector<CCRect> const& regions
+) {
+    for (auto const& rect : regions)
+        drawSafe(rect);
 }

@@ -25,8 +25,8 @@ public:
 
 private:
     MacroData m_data;
-
     size_t m_nextInput = 0;
-
     bool m_playing = false;
 };
+
+MacroPlayer& getMacroPlayer();

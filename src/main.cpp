@@ -13,7 +13,7 @@
 
 using namespace geode::prelude;
 
-// Prevent injected playback inputs from being recorded again.
+// Prevent playback inputs from being recorded again.
 static bool g_macroInjecting = false;
 
 // Playback verification data.
@@ -39,6 +39,7 @@ static void resetVerification() {
     g_verificationStarted = false;
 }
 
+// Compare the actual player state against recorded snapshots.
 static void verifySnapshot(
     uint64_t tick,
     PlayerObject* player
@@ -108,7 +109,7 @@ static void verifySnapshot(
     }
 }
 
-// Compact results popup.
+// Display compact attempt and verification results.
 static void showAttemptResult(
     GapResult result
 ) {
@@ -135,6 +136,7 @@ static void showAttemptResult(
     message += " | Lethal: " + std::to_string(lethal);
 
     message += "\n\n--- Verification ---";
+
     message += "\nSnapshots: " +
         std::to_string(g_verifiedSnapshots);
 
@@ -417,6 +419,25 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         PlayLayer::postUpdate(dt);
 
         if (!m_fields->playerNode)
+            return;
+
+        if (
+            m_player1 &&
+            m_player1->m_isDead &&
+            getGapAnalyzer().isAttemptActive()
+        ) {
+            finishPlaybackAttempt(false, false);
+        }
+
+        m_fields->safeNode->clear();
+        m_fields->hazardNode->clear();
+        m_fields->playerNode->clear();
+        m_fields->outlineNode->clear();
+
+        drawPlayer();
+    }
+};
+ields->playerNode)
             return;
 
         if (

@@ -9,33 +9,19 @@ using namespace geode::prelude;
 class Projection {
 public:
     bool init(CCNode* parent);
-
     void clear();
 
     void drawLethal(CCRect const& rect);
     void drawSafe(CCRect const& rect);
     void drawPlayer(CCRect const& rect);
 
-    void drawLethalRegions(
-        std::vector<CCRect> const& regions
-    );
+    void drawLethalRegions(std::vector<CCRect> const& regions);
+    void drawSafeRegions(std::vector<CCRect> const& regions);
 
-    void drawSafeRegions(
-        std::vector<CCRect> const& regions
-    );
+    void drawLethalPolygon(std::vector<CCPoint> const& points);
+    void drawSafePolygon(std::vector<CCPoint> const& points);
 
-    void drawLethalPolygon(
-        std::vector<CCPoint> const& points
-    );
-
-    void drawSafePolygon(
-        std::vector<CCPoint> const& points
-    );
-
-    // Draw the historical player hitbox trail.
-    void drawHitboxTrail(
-        std::vector<CCRect> const& history
-    );
+    void drawHitboxTrail(std::vector<CCRect> const& history);
 
 private:
     CCDrawNode* m_safeNode = nullptr;

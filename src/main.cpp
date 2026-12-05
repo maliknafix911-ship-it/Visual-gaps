@@ -13,6 +13,7 @@
 
 using namespace geode::prelude;
 
+// Prevent injected playback inputs from being recorded again.
 static bool g_macroInjecting = false;
 
 // Playback verification data.
@@ -55,7 +56,6 @@ static void verifySnapshot(
         if (expected.tick > tick)
             break;
 
-        // A snapshot was skipped if its tick is already behind us.
         if (expected.tick < tick) {
             ++g_mismatchedSnapshots;
             ++g_verificationIndex;
@@ -96,7 +96,6 @@ static void verifySnapshot(
 
         ++g_verifiedSnapshots;
 
-        // Initial comparison tolerances.
         bool mismatch =
             positionError > 0.5f ||
             velocityError > 0.5f ||
@@ -109,6 +108,7 @@ static void verifySnapshot(
     }
 }
 
+// Compact results popup.
 static void showAttemptResult(
     GapResult result
 ) {
@@ -121,39 +121,33 @@ static void showAttemptResult(
     std::string message;
 
     if (result == GapResult::Safe) {
-        message = "Playback attempt completed successfully.";
+        message = "Playback completed successfully.";
     }
     else if (result == GapResult::Lethal) {
-        message = "Playback attempt ended in death.";
+        message = "Playback ended in death.";
     }
     else {
-        message = "Playback attempt ended without a verified result.";
+        message = "Playback ended without a verified result.";
     }
 
-    message += "\n\nRecorded attempts: " + std::to_string(total);
-    message += "\nSuccessful attempts: " + std::to_string(safe);
-    message += "\nLethal attempts: " + std::to_string(lethal);
-    message += "\nUnverified attempts: " +
-        std::to_string(total - safe - lethal);
+    message += "\n\nAttempts: " + std::to_string(total);
+    message += " | Safe: " + std::to_string(safe);
+    message += " | Lethal: " + std::to_string(lethal);
 
-    message += "\n\n--- Playback Verification ---";
-    message += "\nCompared snapshots: " +
+    message += "\n\n--- Verification ---";
+    message += "\nSnapshots: " +
         std::to_string(g_verifiedSnapshots);
 
-    message += "\nMismatched snapshots: " +
+    message += " | Mismatches: " +
         std::to_string(g_mismatchedSnapshots);
 
-    message += "\nMaximum position error: " +
-        std::to_string(g_maxPositionError);
-
-    message += "\nMaximum Y-velocity error: " +
-        std::to_string(g_maxVelocityError);
-
-    message += "\nMaximum rotation error: " +
-        std::to_string(g_maxRotationError);
+    message += "\nMax errors (position / velocity / rotation):";
+    message += "\n" + std::to_string(g_maxPositionError);
+    message += " / " + std::to_string(g_maxVelocityError);
+    message += " / " + std::to_string(g_maxRotationError);
 
     FLAlertLayer::create(
-        "Gap Analyzer Results",
+        "Visual Gaps",
         message.c_str(),
         "OK"
     )->show();
@@ -215,7 +209,6 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         bool playbackWasActive = player.isPlaying();
 
         if (playbackWasActive) {
-            // Initialize verification for a new playback run.
             if (
                 getMacroTick() == 0 &&
                 player.getConsumedInputCount() == 0 &&
@@ -320,6 +313,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         return true;
     }
 
+    // Restart macro playback when the level restarts.
     void resetLevel() {
         auto& player = getMacroPlayer();
 
@@ -411,6 +405,37 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         );
 
         m_fields->playerNode->drawPolygon(
+            points,
+            4,
+            ccc4f(0.015f, 0.035f, 0.16f, 1.0f),
+            0.0f,
+            ccc4f(0, 0, 0, 0)
+        );
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+
+        if (!m_fields->playerNode)
+            return;
+
+        if (
+            m_player1 &&
+            m_player1->m_isDead &&
+            getGapAnalyzer().isAttemptActive()
+        ) {
+            finishPlaybackAttempt(false, false);
+        }
+
+        m_fields->safeNode->clear();
+        m_fields->hazardNode->clear();
+        m_fields->playerNode->clear();
+        m_fields->outlineNode->clear();
+
+        drawPlayer();
+    }
+};
+wPolygon(
             points,
             4,
             ccc4f(0.015f, 0.035f, 0.16f, 1.0f),

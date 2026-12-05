@@ -1,10 +1,8 @@
 
 #include "CollisionScanner.hpp"
 
-// Identify known lethal Geometry Dash object IDs.
 bool CollisionScanner::isHazardID(int objectID) const {
     switch (objectID) {
-        // Common spike hazards.
         case 8:
         case 39:
         case 103:
@@ -16,15 +14,11 @@ bool CollisionScanner::isHazardID(int objectID) const {
         case 218:
         case 392:
         case 458:
-
-        // Additional hazard objects.
         case 9:
         case 61:
         case 135:
         case 243:
         case 244:
-
-        // Additional hazard variants.
         case 1711:
         case 1712:
         case 1713:
@@ -59,7 +53,6 @@ void CollisionScanner::scan(
         if (!object)
             continue;
 
-        // Use the game's object rectangle.
         CCRect rect = object->getObjectRect();
 
         if (
@@ -69,7 +62,6 @@ void CollisionScanner::scan(
             continue;
         }
 
-        // Ignore objects outside the scanning area.
         bool overlaps =
             rect.getMaxX() >= area.getMinX() &&
             rect.getMinX() <= area.getMaxX() &&
@@ -110,6 +102,91 @@ CollisionScanner::getHazards() const {
     }
 
     return hazards;
+}
+
+std::vector<CCRect> CollisionScanner::getDangerRegions(
+    float padding
+) const {
+    std::vector<CCRect> regions;
+
+    // Expand each hazard rectangle.
+    for (auto const& object : m_objects) {
+        if (!object.isLethal)
+            continue;
+
+        CCRect rect(
+            object.rect.getMinX() - padding,
+            object.rect.getMinY() - padding,
+            object.rect.size.width + padding * 2.f,
+            object.rect.size.height + padding * 2.f
+        );
+
+        regions.push_back(rect);
+    }
+
+    // Merge overlapping or nearby regions.
+    bool merged = true;
+
+    while (merged) {
+        merged = false;
+
+        for (std::size_t i = 0; i < regions.size(); i++) {
+            for (
+                std::size_t j = i + 1;
+                j < regions.size();
+                j++
+            ) {
+                CCRect const& a = regions[i];
+                CCRect const& b = regions[j];
+
+                bool touching =
+                    a.getMinX() <= b.getMaxX() &&
+                    a.getMaxX() >= b.getMinX() &&
+                    a.getMinY() <= b.getMaxY() &&
+                    a.getMaxY() >= b.getMinY();
+
+                if (!touching)
+                    continue;
+
+                float minX = std::min(
+                    a.getMinX(),
+                    b.getMinX()
+                );
+
+                float minY = std::min(
+                    a.getMinY(),
+                    b.getMinY()
+                );
+
+                float maxX = std::max(
+                    a.getMaxX(),
+                    b.getMaxX()
+                );
+
+                float maxY = std::max(
+                    a.getMaxY(),
+                    b.getMaxY()
+                );
+
+                regions[i] = CCRect(
+                    minX,
+                    minY,
+                    maxX - minX,
+                    maxY - minY
+                );
+
+                regions.erase(regions.begin() + j);
+
+                merged = true;
+                break;
+            }
+
+            if (merged)
+                break;
+        }
+    }
+
+    return regions;
 }
 
 std::size_t CollisionScanner::getObjectCount() const {

@@ -32,23 +32,17 @@ static void resetVerification() {
     g_verificationIndex = 0;
     g_verifiedSnapshots = 0;
     g_mismatchedSnapshots = 0;
-
     g_maxPositionError = 0.f;
     g_maxVelocityError = 0.f;
     g_maxRotationError = 0.f;
-
     g_verificationStarted = false;
 }
 
-static void verifySnapshot(
-    uint64_t tick,
-    PlayerObject* player
-) {
+static void verifySnapshot(uint64_t tick, PlayerObject* player) {
     if (!player)
         return;
 
-    auto const& snapshots =
-        getMacroPlayer().getData().snapshots;
+    auto const& snapshots = getMacroPlayer().getData().snapshots;
 
     while (g_verificationIndex < snapshots.size()) {
         auto const& expected = snapshots[g_verificationIndex];
@@ -67,32 +61,20 @@ static void verifySnapshot(
         float dx = position.x - expected.x;
         float dy = position.y - expected.y;
 
-        float positionError = std::sqrt(
-            dx * dx + dy * dy
-        );
+        float positionError = std::sqrt(dx * dx + dy * dy);
+        float velocityError =
+            std::fabs(player->m_yVelocity - expected.yVelocity);
+        float rotationError =
+            std::fabs(player->getRotation() - expected.rotation);
 
-        float velocityError = std::fabs(
-            player->m_yVelocity - expected.yVelocity
-        );
+        g_maxPositionError =
+            std::max(g_maxPositionError, positionError);
 
-        float rotationError = std::fabs(
-            player->getRotation() - expected.rotation
-        );
+        g_maxVelocityError =
+            std::max(g_maxVelocityError, velocityError);
 
-        g_maxPositionError = std::max(
-            g_maxPositionError,
-            positionError
-        );
-
-        g_maxVelocityError = std::max(
-            g_maxVelocityError,
-            velocityError
-        );
-
-        g_maxRotationError = std::max(
-            g_maxRotationError,
-            rotationError
-        );
+        g_maxRotationError =
+            std::max(g_maxRotationError, rotationError);
 
         ++g_verifiedSnapshots;
 
@@ -150,19 +132,13 @@ static void showAttemptResult(GapResult result) {
     )->show();
 }
 
-static void finishPlaybackAttempt(
-    bool survived,
-    bool completed
-) {
+static void finishPlaybackAttempt(bool survived, bool completed) {
     auto& analyzer = getGapAnalyzer();
 
     if (!analyzer.isAttemptActive())
         return;
 
-    GapResult result = analyzer.finishAttempt(
-        survived,
-        completed
-    );
+    GapResult result = analyzer.finishAttempt(survived, completed);
 
     showAttemptResult(result);
 }
@@ -172,17 +148,8 @@ static void finishPlaybackAttempt(
 // ============================================================
 
 class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
-
-    void handleButton(
-        bool down,
-        int button,
-        bool isPlayer1
-    ) {
-        GJBaseGameLayer::handleButton(
-            down,
-            button,
-            isPlayer1
-        );
+    void handleButton(bool down, int button, bool isPlayer1) {
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
 
         if (
             isPlayer1 &&
@@ -197,11 +164,7 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         }
     }
 
-    void processCommands(
-        float dt,
-        bool isHalfTick,
-        bool isLastTick
-    ) {
+    void processCommands(float dt, bool isHalfTick, bool isLastTick) {
         auto& recorder = getMacroRecorder();
         auto& player = getMacroPlayer();
         auto& analyzer = getGapAnalyzer();
@@ -219,9 +182,7 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
                 g_verificationStarted = true;
             }
 
-            auto inputs = player.consumeInputsAtTick(
-                getMacroTick()
-            );
+            auto inputs = player.consumeInputsAtTick(getMacroTick());
 
             g_macroInjecting = true;
 
@@ -260,19 +221,11 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             if (recording || playbackWasActive)
                 advanceMacroTick(isHalfTick ? 1 : 2);
 
-            if (recording) {
-                recorder.recordSnapshot(
-                    getMacroTick(),
-                    m_player1
-                );
-            }
+            if (recording)
+                recorder.recordSnapshot(getMacroTick(), m_player1);
 
-            if (playbackWasActive) {
-                verifySnapshot(
-                    getMacroTick(),
-                    m_player1
-                );
-            }
+            if (playbackWasActive)
+                verifySnapshot(getMacroTick(), m_player1);
         }
     }
 };
@@ -282,7 +235,6 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
 // ============================================================
 
 class $modify(VisualGapsPlayLayer, PlayLayer) {
-
     struct Fields {
         Projection projection;
         CollisionScanner scanner;
@@ -296,26 +248,18 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         bool useReplay,
         bool dontCreateObjects
     ) {
-        if (!PlayLayer::init(
-            level,
-            useReplay,
-            dontCreateObjects
-        )) {
+        if (!PlayLayer::init(level, useReplay, dontCreateObjects))
             return false;
-        }
 
-        // Attach the projection to PlayLayer.
-        if (!m_fields->projection.init(this)) {
-            log::error(
-                "Visual Gaps: projection initialization failed"
-            );
-        }
+        if (!m_fields->projection.init(this))
+            log::error("Visual Gaps: projection initialization failed");
 
         return true;
     }
 
     void resetLevel() {
         auto& player = getMacroPlayer();
+
         bool restartMacro = player.isPlaying();
 
         PlayLayer::resetLevel();
@@ -327,27 +271,21 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         if (restartMacro) {
             resetMacroTick();
             player.start();
-
             resetVerification();
 
             auto& analyzer = getGapAnalyzer();
+
             analyzer.cancelAttempt();
             analyzer.beginAttempt();
         }
     }
 
-    void destroyPlayer(
-        PlayerObject* player,
-        GameObject* object
-    ) {
+    void destroyPlayer(PlayerObject* player, GameObject* object) {
         bool trackedAttempt =
             player == m_player1 &&
             getGapAnalyzer().isAttemptActive();
 
-        PlayLayer::destroyPlayer(
-            player,
-            object
-        );
+        PlayLayer::destroyPlayer(player, object);
 
         if (trackedAttempt)
             finishPlaybackAttempt(false, false);
@@ -363,11 +301,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             finishPlaybackAttempt(true, true);
     }
 
-    // Convert a point from object-layer coordinates
-    // into PlayLayer coordinates.
-    CCPoint objectPointToPlayLayer(
-        CCPoint point
-    ) {
+    CCPoint objectPointToPlayLayer(CCPoint point) {
         if (!m_objectLayer)
             return point;
 
@@ -377,11 +311,9 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         return this->convertToNodeSpace(world);
     }
 
-    // Calculate the player's current hitbox in
-    // PlayLayer coordinates.
-    bool getPlayerProjectionRect(
-        CCRect& result
-    ) {
+    // Get the player's collision rectangle and convert it
+    // from object-layer coordinates into PlayLayer coordinates.
+    bool getPlayerProjectionRect(CCRect& result) {
         if (
             !m_player1 ||
             m_player1->m_isDead ||
@@ -390,41 +322,20 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             return false;
         }
 
-        CCNode* parent = m_player1->getParent();
+        CCRect objectRect = m_player1->getObjectRect();
 
-        if (!parent)
+        if (
+            objectRect.size.width <= 0.f ||
+            objectRect.size.height <= 0.f
+        ) {
             return false;
-
-        CCPoint pos = m_player1->getPosition();
-
-        float width =
-            m_player1->getContentSize().width *
-            m_player1->getScaleX();
-
-        float height =
-            m_player1->getContentSize().height *
-            m_player1->getScaleY();
-
-        if (width <= 0.f || height <= 0.f)
-            return false;
+        }
 
         CCPoint corners[4] = {
-            ccp(
-                pos.x - width * 0.5f,
-                pos.y - height * 0.5f
-            ),
-            ccp(
-                pos.x - width * 0.5f,
-                pos.y + height * 0.5f
-            ),
-            ccp(
-                pos.x + width * 0.5f,
-                pos.y + height * 0.5f
-            ),
-            ccp(
-                pos.x + width * 0.5f,
-                pos.y - height * 0.5f
-            )
+            ccp(objectRect.getMinX(), objectRect.getMinY()),
+            ccp(objectRect.getMinX(), objectRect.getMaxY()),
+            ccp(objectRect.getMaxX(), objectRect.getMaxY()),
+            ccp(objectRect.getMaxX(), objectRect.getMinY())
         };
 
         float minX = 999999.f;
@@ -432,9 +343,9 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         float maxX = -999999.f;
         float maxY = -999999.f;
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 4; ++i) {
             CCPoint world =
-                parent->convertToWorldSpace(corners[i]);
+                m_objectLayer->convertToWorldSpace(corners[i]);
 
             CCPoint local =
                 this->convertToNodeSpace(world);
@@ -455,16 +366,13 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         return true;
     }
 
-    // Store recent player hitboxes for the blue trail.
     void updateHitboxHistory() {
         CCRect currentRect;
 
         if (!getPlayerProjectionRect(currentRect))
             return;
 
-        m_fields->hitboxHistory.push_back(
-            currentRect
-        );
+        m_fields->hitboxHistory.push_back(currentRect);
 
         if (
             m_fields->hitboxHistory.size() >
@@ -479,9 +387,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
     void drawPlayerProjection() {
         CCRect rect;
 
-        if (getPlayerProjectionRect(rect)) {
+        if (getPlayerProjectionRect(rect))
             m_fields->projection.drawPlayer(rect);
-        }
     }
 
     void postUpdate(float dt) {
@@ -490,7 +397,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         if (!m_objectLayer || !m_player1)
             return;
 
-        // Scan nearby objects.
         CCRect playerObjectRect =
             m_player1->getObjectRect();
 
@@ -501,12 +407,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             800.f
         );
 
-        m_fields->scanner.scan(
-            this,
-            scanArea
-        );
+        m_fields->scanner.scan(this, scanArea);
 
-        // Finish an active attempt if the player dies.
         if (
             m_player1->m_isDead &&
             getGapAnalyzer().isAttemptActive()
@@ -514,7 +416,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             finishPlaybackAttempt(false, false);
         }
 
-        // Clear drawings from the previous frame.
         m_fields->projection.clear();
 
         if (m_player1->m_isDead) {
@@ -522,20 +423,20 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             return;
         }
 
-        // Record the current hitbox.
         updateHitboxHistory();
 
-        // Draw the historical blue hitbox trail.
+        // Draw the historical player hitbox trail.
         m_fields->projection.drawHitboxTrail(
             m_fields->hitboxHistory
         );
 
-        // Draw approximate red hazard regions.
+        // Draw individual lethal shapes.
         auto dangerPolygons =
             m_fields->scanner.getDangerPolygons(12.f);
 
         for (auto const& polygon : dangerPolygons) {
             std::vector<CCPoint> converted;
+
             converted.reserve(polygon.size());
 
             for (auto const& point : polygon) {
@@ -544,9 +445,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
                 );
             }
 
-            m_fields->projection.drawLethalPolygon(
-                converted
-            );
+            m_fields->projection.drawLethalPolygon(converted);
         }
 
         // Draw the fixed player box and outline.

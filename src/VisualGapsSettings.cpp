@@ -23,16 +23,15 @@ VisualGapsSettings* VisualGapsSettings::create() {
 }
 
 bool VisualGapsSettings::init() {
-    if (!Popup::init(340.f, 360.f)) {
+    // Smaller popup so the close button stays on screen.
+    if (!Popup::init(300.f, 280.f)) {
         return false;
     }
 
     setTitle("Visual Gaps Settings");
 
     auto menu = CCMenu::create();
-    menu->setPosition(
-        m_mainLayer->getContentSize() / 2
-    );
+    menu->setPosition(m_mainLayer->getContentSize() / 2);
     m_mainLayer->addChild(menu);
 
     const char* names[] = {
@@ -49,9 +48,9 @@ bool VisualGapsSettings::init() {
         "show-player-projection"
     };
 
-    // Settings rows
+    // Projection settings
     for (int i = 0; i < 4; i++) {
-        float y = 105.f - i * 38.f;
+        float y = 78.f - i * 32.f;
 
         auto label = CCLabelBMFont::create(
             names[i],
@@ -59,9 +58,9 @@ bool VisualGapsSettings::init() {
         );
 
         if (label) {
-            label->setScale(0.30f);
+            label->setScale(0.27f);
             label->setAnchorPoint(ccp(0, 0.5f));
-            label->setPosition(ccp(-150.f, y));
+            label->setPosition(ccp(-130.f, y));
             menu->addChild(label);
         }
 
@@ -87,11 +86,12 @@ bool VisualGapsSettings::init() {
         }
 
         toggle->setTag(i);
+
         toggle->toggle(
             Mod::get()->getSavedValue<bool>(keys[i], true)
         );
 
-        toggle->setPosition(ccp(130.f, y));
+        toggle->setPosition(ccp(120.f, y));
         menu->addChild(toggle);
     }
 
@@ -106,7 +106,7 @@ bool VisualGapsSettings::init() {
             return;
         }
 
-        sprite->setScale(0.75f);
+        sprite->setScale(0.60f);
 
         auto button = CCMenuItemSpriteExtra::create(
             sprite,
@@ -123,25 +123,25 @@ bool VisualGapsSettings::init() {
     addButton(
         "Start Recording",
         menu_selector(VisualGapsSettings::onStartRecording),
-        -85.f, -75.f
+        -75.f, -70.f
     );
 
     addButton(
         "Stop & Save",
         menu_selector(VisualGapsSettings::onStopRecording),
-        85.f, -75.f
+        75.f, -70.f
     );
 
     addButton(
         "Play Macro",
         menu_selector(VisualGapsSettings::onPlayMacro),
-        -85.f, -125.f
+        -75.f, -110.f
     );
 
     addButton(
         "Stop Playback",
         menu_selector(VisualGapsSettings::onStopPlayback),
-        85.f, -125.f
+        75.f, -110.f
     );
 
     return true;

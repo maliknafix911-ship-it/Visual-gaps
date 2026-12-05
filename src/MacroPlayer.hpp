@@ -17,11 +17,11 @@ public:
 
     bool isPlaying() const;
 
-    std::vector<MacroInput> consumeInputsAtTick(
-        uint64_t tick
-    );
+    std::vector<MacroInput> consumeInputsAtTick(uint64_t tick);
 
     MacroData const& getData() const;
+
+    size_t getConsumedInputCount() const;
 
 private:
     MacroData m_data;

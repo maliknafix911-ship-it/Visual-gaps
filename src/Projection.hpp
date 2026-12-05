@@ -12,12 +12,10 @@ public:
 
     void clear();
 
-    // Existing rectangle drawing.
     void drawLethal(CCRect const& rect);
     void drawSafe(CCRect const& rect);
     void drawPlayer(CCRect const& rect);
 
-    // Existing region drawing.
     void drawLethalRegions(
         std::vector<CCRect> const& regions
     );
@@ -26,14 +24,17 @@ public:
         std::vector<CCRect> const& regions
     );
 
-    // New polygon-based hazard drawing.
     void drawLethalPolygon(
         std::vector<CCPoint> const& points
     );
 
-    // New polygon-based safe-region drawing.
     void drawSafePolygon(
         std::vector<CCPoint> const& points
+    );
+
+    // Draw the historical player hitbox trail.
+    void drawHitboxTrail(
+        std::vector<CCRect> const& history
     );
 
 private:
@@ -41,6 +42,7 @@ private:
     CCDrawNode* m_hazardNode = nullptr;
     CCDrawNode* m_playerNode = nullptr;
     CCDrawNode* m_outlineNode = nullptr;
+    CCDrawNode* m_trailNode = nullptr;
 
     void drawRect(
         CCDrawNode* node,
@@ -49,7 +51,6 @@ private:
         ccColor4F border
     );
 
-    // Shared polygon renderer.
     void drawPolygon(
         CCDrawNode* node,
         std::vector<CCPoint> const& points,

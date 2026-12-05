@@ -172,68 +172,9 @@ std::vector<CCRect> CollisionScanner::getDangerRegions(
             object.rect.size.height + padding * 2.f
         );
 
+        // Keep hazards separate.
+        // Do not merge them into oversized bounding rectangles.
         regions.push_back(rect);
-    }
-
-    bool merged = true;
-
-    while (merged) {
-        merged = false;
-
-        for (std::size_t i = 0; i < regions.size(); i++) {
-            for (
-                std::size_t j = i + 1;
-                j < regions.size();
-                j++
-            ) {
-                CCRect const& a = regions[i];
-                CCRect const& b = regions[j];
-
-                bool touching =
-                    a.getMinX() <= b.getMaxX() &&
-                    a.getMaxX() >= b.getMinX() &&
-                    a.getMinY() <= b.getMaxY() &&
-                    a.getMaxY() >= b.getMinY();
-
-                if (!touching)
-                    continue;
-
-                float minX = std::min(
-                    a.getMinX(),
-                    b.getMinX()
-                );
-
-                float minY = std::min(
-                    a.getMinY(),
-                    b.getMinY()
-                );
-
-                float maxX = std::max(
-                    a.getMaxX(),
-                    b.getMaxX()
-                );
-
-                float maxY = std::max(
-                    a.getMaxY(),
-                    b.getMaxY()
-                );
-
-                regions[i] = CCRect(
-                    minX,
-                    minY,
-                    maxX - minX,
-                    maxY - minY
-                );
-
-                regions.erase(regions.begin() + j);
-
-                merged = true;
-                break;
-            }
-
-            if (merged)
-                break;
-        }
     }
 
     return regions;

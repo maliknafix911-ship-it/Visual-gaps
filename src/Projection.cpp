@@ -76,6 +76,29 @@ void Projection::drawRect(
     );
 }
 
+// Shared polygon drawing function.
+void Projection::drawPolygon(
+    CCDrawNode* node,
+    std::vector<CCPoint> const& points,
+    ccColor4F fill,
+    ccColor4F border
+) {
+    if (
+        !node ||
+        points.size() < 3
+    ) {
+        return;
+    }
+
+    node->drawPolygon(
+        const_cast<CCPoint*>(points.data()),
+        static_cast<unsigned int>(points.size()),
+        fill,
+        1.f,
+        border
+    );
+}
+
 void Projection::drawLethal(CCRect const& rect) {
     drawRect(
         m_hazardNode,
@@ -89,6 +112,30 @@ void Projection::drawSafe(CCRect const& rect) {
     drawRect(
         m_safeNode,
         rect,
+        ccc4f(0.05f, 1.f, 0.2f, 0.3f),
+        ccc4f(0.15f, 1.f, 0.35f, 0.8f)
+    );
+}
+
+// Draw an irregular red danger polygon.
+void Projection::drawLethalPolygon(
+    std::vector<CCPoint> const& points
+) {
+    drawPolygon(
+        m_hazardNode,
+        points,
+        ccc4f(1.f, 0.02f, 0.04f, 0.42f),
+        ccc4f(1.f, 0.15f, 0.15f, 0.9f)
+    );
+}
+
+// Draw an irregular green safe polygon.
+void Projection::drawSafePolygon(
+    std::vector<CCPoint> const& points
+) {
+    drawPolygon(
+        m_safeNode,
+        points,
         ccc4f(0.05f, 1.f, 0.2f, 0.3f),
         ccc4f(0.15f, 1.f, 0.35f, 0.8f)
     );

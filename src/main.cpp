@@ -108,7 +108,6 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         bool recording = recorder.isRecording();
         bool playbackWasActive = player.isPlaying();
 
-        // Inject inputs at their recorded ticks.
         if (playbackWasActive) {
             auto inputs = player.consumeInputsAtTick(
                 getMacroTick()
@@ -117,7 +116,6 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             g_macroInjecting = true;
 
             for (auto const& input : inputs) {
-                // Capture the first injected press for this attempt.
                 if (
                     input.pressed &&
                     analyzer.isAttemptActive() &&
@@ -199,7 +197,27 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         return true;
     }
 
-    // Detect death at the actual player-destruction event.
+    // Reset macro playback whenever the level restarts.
+    void resetLevel() {
+        auto& player = getMacroPlayer();
+
+        bool restartMacro = player.isPlaying();
+
+        PlayLayer::resetLevel();
+
+        if (restartMacro) {
+            resetMacroTick();
+
+            // start() resets the input cursor to the first input.
+            player.start();
+
+            // Start a fresh analyzer attempt.
+            auto& analyzer = getGapAnalyzer();
+            analyzer.cancelAttempt();
+            analyzer.beginAttempt();
+        }
+    }
+
     void destroyPlayer(
         PlayerObject* player,
         GameObject* object
@@ -215,7 +233,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
     }
 
-    // Detect successful level completion.
     void levelComplete() {
         bool trackedAttempt =
             getGapAnalyzer().isAttemptActive();
@@ -287,7 +304,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         if (!m_fields->playerNode)
             return;
 
-        // Fallback in case the death event was not observed.
         if (
             m_player1 &&
             m_player1->m_isDead &&

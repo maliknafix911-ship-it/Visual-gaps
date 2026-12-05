@@ -1,3 +1,4 @@
+
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
@@ -31,20 +32,28 @@ static void resetVerification() {
     g_verificationIndex = 0;
     g_verifiedSnapshots = 0;
     g_mismatchedSnapshots = 0;
+
     g_maxPositionError = 0.f;
     g_maxVelocityError = 0.f;
     g_maxRotationError = 0.f;
+
     g_verificationStarted = false;
 }
 
-static void verifySnapshot(uint64_t tick, PlayerObject* player) {
+// Compare actual player state against recorded snapshots.
+static void verifySnapshot(
+    uint64_t tick,
+    PlayerObject* player
+) {
     if (!player)
         return;
 
-    auto const& snapshots = getMacroPlayer().getData().snapshots;
+    auto const& snapshots =
+        getMacroPlayer().getData().snapshots;
 
     while (g_verificationIndex < snapshots.size()) {
-        auto const& expected = snapshots[g_verificationIndex];
+        auto const& expected =
+            snapshots[g_verificationIndex];
 
         if (expected.tick > tick)
             break;
@@ -56,34 +65,55 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
         }
 
         auto position = player->getPosition();
+
         float dx = position.x - expected.x;
         float dy = position.y - expected.y;
 
-        float positionError = std::sqrt(dx * dx + dy * dy);
+        float positionError = std::sqrt(
+            dx * dx + dy * dy
+        );
+
         float velocityError = std::fabs(
             player->m_yVelocity - expected.yVelocity
         );
+
         float rotationError = std::fabs(
             player->getRotation() - expected.rotation
         );
 
-        g_maxPositionError = std::max(g_maxPositionError, positionError);
-        g_maxVelocityError = std::max(g_maxVelocityError, velocityError);
-        g_maxRotationError = std::max(g_maxRotationError, rotationError);
+        g_maxPositionError = std::max(
+            g_maxPositionError,
+            positionError
+        );
+
+        g_maxVelocityError = std::max(
+            g_maxVelocityError,
+            velocityError
+        );
+
+        g_maxRotationError = std::max(
+            g_maxRotationError,
+            rotationError
+        );
 
         ++g_verifiedSnapshots;
 
-        if (positionError > 0.5f ||
+        bool mismatch =
+            positionError > 0.5f ||
             velocityError > 0.5f ||
-            rotationError > 1.0f) {
+            rotationError > 1.0f;
+
+        if (mismatch)
             ++g_mismatchedSnapshots;
-        }
 
         ++g_verificationIndex;
     }
 }
 
-static void showAttemptResult(GapResult result) {
+// Display compact attempt and verification results.
+static void showAttemptResult(
+    GapResult result
+) {
     auto& analyzer = getGapAnalyzer();
 
     std::size_t total = analyzer.getSampleCount();
@@ -92,45 +122,75 @@ static void showAttemptResult(GapResult result) {
 
     std::string message;
 
-    if (result == GapResult::Safe)
+    if (result == GapResult::Safe) {
         message = "Playback completed successfully.";
-    else if (result == GapResult::Lethal)
+    }
+    else if (result == GapResult::Lethal) {
         message = "Playback ended in death.";
-    else
+    }
+    else {
         message = "Playback ended without a verified result.";
+    }
 
     message += "\n\nAttempts: " + std::to_string(total);
     message += " | Safe: " + std::to_string(safe);
     message += " | Lethal: " + std::to_string(lethal);
 
     message += "\n\n--- Verification ---";
-    message += "\nSnapshots: " + std::to_string(g_verifiedSnapshots);
-    message += " | Mismatches: " + std::to_string(g_mismatchedSnapshots);
+
+    message += "\nSnapshots: " +
+        std::to_string(g_verifiedSnapshots);
+
+    message += " | Mismatches: " +
+        std::to_string(g_mismatchedSnapshots);
+
     message += "\nMax errors (position / velocity / rotation):";
     message += "\n" + std::to_string(g_maxPositionError);
     message += " / " + std::to_string(g_maxVelocityError);
     message += " / " + std::to_string(g_maxRotationError);
 
-    FLAlertLayer::create("Visual Gaps", message.c_str(), "OK")->show();
+    FLAlertLayer::create(
+        "Visual Gaps",
+        message.c_str(),
+        "OK"
+    )->show();
 }
 
-static void finishPlaybackAttempt(bool survived, bool completed) {
+static void finishPlaybackAttempt(
+    bool survived,
+    bool completed
+) {
     auto& analyzer = getGapAnalyzer();
 
     if (!analyzer.isAttemptActive())
         return;
 
-    GapResult result = analyzer.finishAttempt(survived, completed);
+    GapResult result = analyzer.finishAttempt(
+        survived,
+        completed
+    );
+
     showAttemptResult(result);
 }
 
 class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
-    void handleButton(bool down, int button, bool isPlayer1) {
-        GJBaseGameLayer::handleButton(down, button, isPlayer1);
 
-        if (isPlayer1 &&
+    void handleButton(
+        bool down,
+        int button,
+        bool isPlayer1
+    ) {
+        GJBaseGameLayer::handleButton(
+            down,
+            button,
+            isPlayer1
+        );
+
+        if (
+            isPlayer1 &&
             !g_macroInjecting &&
-            getMacroRecorder().isRecording()) {
+            getMacroRecorder().isRecording()
+        ) {
             getMacroRecorder().recordInput(
                 getMacroTick(),
                 button,
@@ -139,7 +199,11 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         }
     }
 
-    void processCommands(float dt, bool isHalfTick, bool isLastTick) {
+    void processCommands(
+        float dt,
+        bool isHalfTick,
+        bool isLastTick
+    ) {
         auto& recorder = getMacroRecorder();
         auto& player = getMacroPlayer();
         auto& analyzer = getGapAnalyzer();
@@ -148,23 +212,34 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         bool playbackWasActive = player.isPlaying();
 
         if (playbackWasActive) {
-            if (getMacroTick() == 0 &&
+            if (
+                getMacroTick() == 0 &&
                 player.getConsumedInputCount() == 0 &&
-                !g_verificationStarted) {
+                !g_verificationStarted
+            ) {
                 resetVerification();
                 g_verificationStarted = true;
             }
 
-            auto inputs = player.consumeInputsAtTick(getMacroTick());
+            auto inputs = player.consumeInputsAtTick(
+                getMacroTick()
+            );
 
             g_macroInjecting = true;
 
             for (auto const& input : inputs) {
-                if (input.pressed &&
+                if (
+                    input.pressed &&
                     analyzer.isAttemptActive() &&
-                    m_player1) {
+                    m_player1
+                ) {
                     auto pos = m_player1->getPosition();
-                    analyzer.noteClick(getMacroTick(), pos.x, pos.y);
+
+                    analyzer.noteClick(
+                        getMacroTick(),
+                        pos.x,
+                        pos.y
+                    );
                 }
 
                 GJBaseGameLayer::handleButton(
@@ -177,22 +252,36 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             g_macroInjecting = false;
         }
 
-        GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
+        GJBaseGameLayer::processCommands(
+            dt,
+            isHalfTick,
+            isLastTick
+        );
 
         if (dt > 0.f) {
-            if (recording || playbackWasActive)
+            if (recording || playbackWasActive) {
                 advanceMacroTick(isHalfTick ? 1 : 2);
+            }
 
-            if (recording)
-                recorder.recordSnapshot(getMacroTick(), m_player1);
+            if (recording) {
+                recorder.recordSnapshot(
+                    getMacroTick(),
+                    m_player1
+                );
+            }
 
-            if (playbackWasActive)
-                verifySnapshot(getMacroTick(), m_player1);
+            if (playbackWasActive) {
+                verifySnapshot(
+                    getMacroTick(),
+                    m_player1
+                );
+            }
         }
     }
 };
 
 class $modify(VisualGapsPlayLayer, PlayLayer) {
+
     struct Fields {
         Projection projection;
     };
@@ -202,8 +291,13 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         bool useReplay,
         bool dontCreateObjects
     ) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects))
+        if (!PlayLayer::init(
+            level,
+            useReplay,
+            dontCreateObjects
+        )) {
             return false;
+        }
 
         if (!m_fields->projection.init(m_objectLayer))
             return false;
@@ -211,8 +305,10 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         return true;
     }
 
+    // Restart macro playback when the level restarts.
     void resetLevel() {
         auto& player = getMacroPlayer();
+
         bool restartMacro = player.isPlaying();
 
         PlayLayer::resetLevel();
@@ -220,6 +316,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         if (restartMacro) {
             resetMacroTick();
             player.start();
+
             resetVerification();
 
             auto& analyzer = getGapAnalyzer();
@@ -228,29 +325,45 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
     }
 
-    void destroyPlayer(PlayerObject* player, GameObject* object) {
+    void destroyPlayer(
+        PlayerObject* player,
+        GameObject* object
+    ) {
         bool trackedAttempt =
             player == m_player1 &&
             getGapAnalyzer().isAttemptActive();
 
         PlayLayer::destroyPlayer(player, object);
 
-        if (trackedAttempt)
+        if (trackedAttempt) {
             finishPlaybackAttempt(false, false);
+        }
     }
 
     void levelComplete() {
-        bool trackedAttempt = getGapAnalyzer().isAttemptActive();
+        bool trackedAttempt =
+            getGapAnalyzer().isAttemptActive();
 
         PlayLayer::levelComplete();
 
-        if (trackedAttempt)
+        if (trackedAttempt) {
             finishPlaybackAttempt(true, true);
+        }
     }
 
-    // Draw a fixed, non-rotating navy player rectangle with cyan outline.
+    // Draw a fixed, non-rotating player projection.
     void drawPlayerProjection() {
-        if (!m_player1 || m_player1->m_isDead)
+        if (
+            !m_player1 ||
+            m_player1->m_isDead ||
+            !m_objectLayer
+        ) {
+            return;
+        }
+
+        CCNode* playerParent = m_player1->getParent();
+
+        if (!playerParent)
             return;
 
         CCPoint pos = m_player1->getPosition();
@@ -263,11 +376,50 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             m_player1->getContentSize().height *
             m_player1->getScaleY();
 
+        // Calculate the four corners around the player.
+        CCPoint corners[4] = {
+            ccp(
+                pos.x - width * 0.5f,
+                pos.y - height * 0.5f
+            ),
+            ccp(
+                pos.x - width * 0.5f,
+                pos.y + height * 0.5f
+            ),
+            ccp(
+                pos.x + width * 0.5f,
+                pos.y + height * 0.5f
+            ),
+            ccp(
+                pos.x + width * 0.5f,
+                pos.y - height * 0.5f
+            )
+        };
+
+        float minX = 999999.f;
+        float minY = 999999.f;
+        float maxX = -999999.f;
+        float maxY = -999999.f;
+
+        // Convert player-parent coordinates into object-layer coordinates.
+        for (int i = 0; i < 4; i++) {
+            CCPoint world =
+                playerParent->convertToWorldSpace(corners[i]);
+
+            CCPoint local =
+                m_objectLayer->convertToNodeSpace(world);
+
+            minX = std::min(minX, local.x);
+            minY = std::min(minY, local.y);
+            maxX = std::max(maxX, local.x);
+            maxY = std::max(maxY, local.y);
+        }
+
         CCRect playerRect(
-            pos.x - width * 0.5f,
-            pos.y - height * 0.5f,
-            width,
-            height
+            minX,
+            minY,
+            maxX - minX,
+            maxY - minY
         );
 
         m_fields->projection.drawPlayer(playerRect);
@@ -279,7 +431,16 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         if (!m_objectLayer)
             return;
 
+        if (
+            m_player1 &&
+            m_player1->m_isDead &&
+            getGapAnalyzer().isAttemptActive()
+        ) {
+            finishPlaybackAttempt(false, false);
+        }
+
         m_fields->projection.clear();
+
         drawPlayerProjection();
     }
 };

@@ -3,8 +3,74 @@
 
 #include <algorithm>
 
+GapAnalyzer& getGapAnalyzer() {
+    static GapAnalyzer analyzer;
+    return analyzer;
+}
+
 void GapAnalyzer::clear() {
     m_samples.clear();
+    m_currentAttempt = GapSample{};
+    m_attemptActive = false;
+    m_hasClick = false;
+}
+
+void GapAnalyzer::beginAttempt() {
+    m_currentAttempt = GapSample{};
+    m_attemptActive = true;
+    m_hasClick = false;
+}
+
+void GapAnalyzer::cancelAttempt() {
+    m_attemptActive = false;
+    m_hasClick = false;
+    m_currentAttempt = GapSample{};
+}
+
+void GapAnalyzer::noteClick(
+    uint64_t tick,
+    float x,
+    float y
+) {
+    if (!m_attemptActive || m_hasClick)
+        return;
+
+    m_currentAttempt.clickTick = tick;
+    m_currentAttempt.x = x;
+    m_currentAttempt.y = y;
+
+    m_currentAttempt.hasClick = true;
+    m_hasClick = true;
+}
+
+GapResult GapAnalyzer::finishAttempt(
+    bool survived,
+    bool completed
+) {
+    if (!m_attemptActive)
+        return GapResult::Unverified;
+
+    m_currentAttempt.tested = true;
+    m_currentAttempt.survived = survived;
+    m_currentAttempt.completed = completed;
+
+    // A completed run is a successful whole-level attempt.
+    // Route-return analysis will be handled separately.
+    m_currentAttempt.returnedToRoute = false;
+
+    GapResult result = classify(m_currentAttempt);
+
+    addSample(m_currentAttempt);
+
+    m_attemptActive = false;
+    m_hasClick = false;
+    m_currentAttempt = GapSample{};
+
+    return result;
+}
+
+bool GapAnalyzer::isAttemptActive() const {
+    return m_attemptActive;
 }
 
 void GapAnalyzer::addSample(
@@ -28,20 +94,20 @@ std::vector<GapSample> const& GapAnalyzer::getSamples() const {
 bool GapAnalyzer::isSafe(
     GapSample const& sample
 ) const {
-    return sample.survived &&
-           sample.returnedToRoute;
+    return classify(sample) == GapResult::Safe;
 }
 
 GapResult GapAnalyzer::classify(
     GapSample const& sample
 ) const {
-    if (sample.survived && sample.returnedToRoute) {
-        return GapResult::Safe;
-    }
+    if (!sample.tested || !sample.hasClick)
+        return GapResult::Unverified;
 
-    if (!sample.survived || !sample.returnedToRoute) {
+    if (!sample.survived)
         return GapResult::Lethal;
-    }
+
+    if (sample.completed || sample.returnedToRoute)
+        return GapResult::Safe;
 
     return GapResult::Unverified;
 }
@@ -50,9 +116,8 @@ std::vector<GapSample> GapAnalyzer::getSafeSamples() const {
     std::vector<GapSample> result;
 
     for (auto const& sample : m_samples) {
-        if (classify(sample) == GapResult::Safe) {
+        if (classify(sample) == GapResult::Safe)
             result.push_back(sample);
-        }
     }
 
     return result;
@@ -62,9 +127,8 @@ std::vector<GapSample> GapAnalyzer::getLethalSamples() const {
     std::vector<GapSample> result;
 
     for (auto const& sample : m_samples) {
-        if (classify(sample) == GapResult::Lethal) {
+        if (classify(sample) == GapResult::Lethal)
             result.push_back(sample);
-        }
     }
 
     return result;
@@ -74,15 +138,26 @@ bool GapAnalyzer::getTestedTickRange(
     uint64_t& firstTick,
     uint64_t& lastTick
 ) const {
-    if (m_samples.empty())
-        return false;
+    bool found = false;
 
-    firstTick = m_samples.front().clickTick;
-    lastTick = m_samples.back().clickTick;
+    for (auto const& sample : m_samples) {
+        if (!sample.tested || !sample.hasClick)
+            continue;
 
-    return true;
+        if (!found) {
+            firstTick = sample.clickTick;
+            lastTick = sample.clickTick;
+            found = true;
+        }
+        else {
+            firstTick = std::min(firstTick, sample.clickTick);
+            lastTick = std::max(lastTick, sample.clickTick);
+        }
+    }
+
+    return found;
 }
 
-size_t GapAnalyzer::getSampleCount() const {
+std::size_t GapAnalyzer::getSampleCount() const {
     return m_samples.size();
 }

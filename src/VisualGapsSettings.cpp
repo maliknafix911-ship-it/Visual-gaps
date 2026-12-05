@@ -4,6 +4,8 @@
 #include "MacroPlayer.hpp"
 #include "GapAnalyzer.hpp"
 
+#include <Geode/binding/PlayLayer.hpp>
+
 using namespace geode::prelude;
 
 static const char* MACRO_FILE = "visual-gaps-macro.txt";
@@ -159,19 +161,38 @@ void VisualGapsSettings::onToggle(CCObject* sender) {
 }
 
 void VisualGapsSettings::onStartRecording(CCObject*) {
+    auto layer = PlayLayer::get();
+
+    if (!layer) {
+        FLAlertLayer::create(
+            "Visual Gaps",
+            "You must be inside a level to start recording.",
+            "OK"
+        )->show();
+        return;
+    }
+
+    auto& recorder = getMacroRecorder();
     auto& player = getMacroPlayer();
     auto& analyzer = getGapAnalyzer();
 
     if (player.isPlaying())
         player.stop();
 
+    if (recorder.isRecording())
+        recorder.stop();
+
     analyzer.cancelAttempt();
 
-    getMacroRecorder().start(0, "Current Level");
+    // Restart the current level first.
+    layer->resetLevel();
+
+    // Begin recording from the new attempt's beginning.
+    recorder.start(0, "Current Level");
 
     FLAlertLayer::create(
         "Visual Gaps",
-        "Recording started. Resume gameplay.",
+        "Level restarted. Recording started from the beginning!",
         "OK"
     )->show();
 }

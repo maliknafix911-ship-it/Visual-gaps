@@ -30,6 +30,10 @@ public:
         float padding = 24.f
     ) const;
 
+    std::vector<std::vector<CCPoint>> getDangerPolygons(
+        float padding = 24.f
+    ) const;
+
     std::size_t getObjectCount() const;
     std::size_t getHazardCount() const;
 

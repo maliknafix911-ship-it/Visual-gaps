@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -12,6 +13,15 @@ struct GapSample {
 
     bool survived = false;
     bool returnedToRoute = false;
+
+    // True only after an attempt has a final outcome.
+    bool tested = false;
+
+    // True when a first injected press was observed.
+    bool hasClick = false;
+
+    // True when the whole level was completed.
+    bool completed = false;
 };
 
 enum class GapResult {
@@ -23,6 +33,22 @@ enum class GapResult {
 class GapAnalyzer {
 public:
     void clear();
+
+    void beginAttempt();
+    void cancelAttempt();
+
+    void noteClick(
+        uint64_t tick,
+        float x,
+        float y
+    );
+
+    GapResult finishAttempt(
+        bool survived,
+        bool completed
+    );
+
+    bool isAttemptActive() const;
 
     void addSample(GapSample const& sample);
 
@@ -41,8 +67,15 @@ public:
         uint64_t& lastTick
     ) const;
 
-    size_t getSampleCount() const;
+    std::size_t getSampleCount() const;
 
 private:
     std::vector<GapSample> m_samples;
+
+    GapSample m_currentAttempt;
+
+    bool m_attemptActive = false;
+    bool m_hasClick = false;
 };
+
+GapAnalyzer& getGapAnalyzer();

@@ -436,6 +436,35 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         drawPlayerProjection();
     }
 };
+d postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+
+        if (!m_objectLayer || !m_player1)
+            return;
+
+        // Scan a region around and ahead of the player.
+        CCRect playerRect = m_player1->getObjectRect();
+
+        CCRect scanArea(
+            playerRect.getMinX() - 200.f,
+            playerRect.getMinY() - 400.f,
+            1400.f,
+            800.f
+        );
+
+        m_fields->scanner.scan(this, scanArea);
+
+        if (
+            m_player1->m_isDead &&
+            getGapAnalyzer().isAttemptActive()
+        ) {
+            finishPlaybackAttempt(false, false);
+        }
+
+        m_fields->projection.clear();
+        drawPlayerProjection();
+    }
+};
 
             maxY = std::max(maxY, local.y);
         }

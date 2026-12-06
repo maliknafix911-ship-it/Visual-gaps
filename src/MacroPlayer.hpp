@@ -24,6 +24,8 @@ public:
     MacroData const& getData() const;
 
     size_t getConsumedInputCount() const;
+    uint64_t getPerturbedClickTick() const;
+    int getPerturbedClickButton() const;
 
 private:
     MacroData m_data;

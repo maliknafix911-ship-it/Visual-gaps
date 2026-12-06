@@ -30,7 +30,7 @@ std::vector<CCPoint> makeHazardPolygon(
 ) {
     // Prefer the game's oriented collision box. It preserves rotation and
     // actual object bounds instead of guessing a triangle/circle from IDs.
-    if (object.collisionPolygon.size() == 4) {
+    if (object.usesOrientedBox && object.collisionPolygon.size() == 4) {
         std::vector<CCPoint> points;
         points.reserve(4);
 
@@ -100,9 +100,15 @@ void CollisionScanner::scan(
         ScannedObject scanned;
         scanned.objectID = object->m_objectID;
         scanned.rect = rect;
-        if (auto* oriented = object->getOrientedBox()) {
-            for (auto const& corner : oriented->m_corners)
-                scanned.collisionPolygon.push_back(corner);
+        // Geometry Dash only uses the oriented box for collision when this
+        // flag is enabled. Otherwise its collision path uses the axis-aligned
+        // object rectangle, so drawing an OBB here would overstate danger.
+        scanned.usesOrientedBox = object->m_shouldUseOuterOb;
+        if (scanned.usesOrientedBox) {
+            if (auto* oriented = object->getOrientedBox()) {
+                for (auto const& corner : oriented->m_corners)
+                    scanned.collisionPolygon.push_back(corner);
+            }
         }
         scanned.isLethal = std::find(
             layer->m_hazardCollisionObjects.begin(),

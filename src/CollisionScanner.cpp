@@ -37,19 +37,61 @@ std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, float paddin
     }
 
     // Prefer the game's oriented collision box for rotated hazards.
+    // Offset each edge along its true outward normal so the safety margin
+    // stays consistent around the whole box (radial corner expansion does not).
     if (object.usesOrientedBox && object.collisionPolygon.size() == 4) {
+        auto const& source = object.collisionPolygon;
+        float twiceArea = 0.f;
+        for (std::size_t i = 0; i < source.size(); ++i) {
+            auto const& a = source[i];
+            auto const& b = source[(i + 1) % source.size()];
+            twiceArea += a.x * b.y - b.x * a.y;
+        }
+        const float orientation = twiceArea >= 0.f ? 1.f : -1.f;
+
+        struct OffsetLine {
+            CCPoint point;
+            CCPoint direction;
+        };
+        OffsetLine lines[4];
+
+        for (std::size_t i = 0; i < 4; ++i) {
+            const CCPoint a = source[i];
+            const CCPoint b = source[(i + 1) % 4];
+            const float dx = b.x - a.x;
+            const float dy = b.y - a.y;
+            const float length = std::sqrt(dx * dx + dy * dy);
+            if (length < 0.001f) return source;
+
+            // For CCW polygons the outward normal points right; reverse
+            // it for clockwise corner order.
+            const CCPoint normal = ccp(
+                orientation * dy / length,
+                -orientation * dx / length
+            );
+            lines[i] = {ccp(a.x + normal.x * padding,
+                            a.y + normal.y * padding), ccp(dx, dy)};
+        }
+
         std::vector<CCPoint> points;
         points.reserve(4);
-        float cx = 0.f, cy = 0.f;
-        for (auto const& point : object.collisionPolygon) {
-            cx += point.x * 0.25f;
-            cy += point.y * 0.25f;
-        }
-        for (auto const& point : object.collisionPolygon) {
-            float dx = point.x - cx, dy = point.y - cy;
-            float length = std::sqrt(dx * dx + dy * dy);
-            float scale = length > 0.001f ? (length + padding) / length : 1.f;
-            points.push_back(ccp(cx + dx * scale, cy + dy * scale));
+        for (std::size_t i = 0; i < 4; ++i) {
+            const auto& previous = lines[(i + 3) % 4];
+            const auto& current = lines[i];
+            const float cross = previous.direction.x * current.direction.y -
+                                previous.direction.y * current.direction.x;
+            if (std::fabs(cross) < 0.001f) {
+                points.push_back(lines[i].point);
+                continue;
+            }
+            const float qx = current.point.x - previous.point.x;
+            const float qy = current.point.y - previous.point.y;
+            const float t = (qx * current.direction.y -
+                             qy * current.direction.x) / cross;
+            points.push_back(ccp(
+                previous.point.x + t * previous.direction.x,
+                previous.point.y + t * previous.direction.y
+            ));
         }
         return points;
     }

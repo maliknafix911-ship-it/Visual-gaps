@@ -96,13 +96,9 @@ void CollisionScanner::scan(GJBaseGameLayer* layer, CCRect const& area) {
         if (std::find(scannedPointers.begin(), scannedPointers.end(), object) !=
             scannedPointers.end()) {
             if (knownLethal) {
-                for (auto& existing : m_objects) {
-                    // The object ID is not guaranteed unique for every
-                    // runtime instance, so pointer deduplication above is
-                    // authoritative; this fallback only upgrades the
-                    // matching instance in the current scan.
-                    if (existing.objectID == object->m_objectID) {
-                        existing.isLethal = true;
+                for (std::size_t i = 0; i < scannedPointers.size(); ++i) {
+                    if (scannedPointers[i] == object) {
+                        m_objects[i].isLethal = true;
                         break;
                     }
                 }

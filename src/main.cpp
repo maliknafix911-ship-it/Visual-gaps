@@ -395,21 +395,23 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         PlayLayer::processCommands(dt, isHalfTick, isLastTick);
 
-        if (dt > 0.f) {
-            if (playbackWasActive && m_player1)
-                g_simulationTrace.capture(getMacroTick(), m_player1);
+        // processCommands is the simulation-step callback. Its dt argument
+        // can be zero for command-processing passes, so it must not gate the
+        // macro clock or snapshot capture. Advance exactly once per callback.
+        (void)dt;
+        if (recording || playbackWasActive)
+            advanceMacroTick(isHalfTick ? 1 : 2);
 
-            if (recording || playbackWasActive)
-                advanceMacroTick(isHalfTick ? 1 : 2);
+        if (recording)
+            recorder.recordSnapshot(getMacroTick(), m_player1);
 
-            if (recording)
-                recorder.recordSnapshot(getMacroTick(), m_player1);
+        if (playbackWasActive && m_player1)
+            g_simulationTrace.capture(getMacroTick(), m_player1);
 
-            if (playbackWasActive) {
-                verifySnapshot(getMacroTick(), m_player1);
-                if (!player.isPlaying() && analyzer.isAttemptActive())
-                    finishPlaybackAttempt(true, false);
-            }
+        if (playbackWasActive) {
+            verifySnapshot(getMacroTick(), m_player1);
+            if (!player.isPlaying() && analyzer.isAttemptActive())
+                finishPlaybackAttempt(true, false);
         }
     }
 

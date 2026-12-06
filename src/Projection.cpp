@@ -156,20 +156,43 @@ void Projection::drawPlayer(CCRect const& rect) {
 
 void Projection::drawHitboxTrail(std::vector<CCRect> const& history) {
     if (!m_trailNode || history.empty()) return;
-    // Render the sampled hitboxes at their recorded X/Y positions.
-    // Avoid a convex hull, which fills space the player did not occupy.
+
+    // Draw the actual historical hitbox path as a continuous ribbon rather
+    // than stacking translucent rectangles. Dense samples are interpolated
+    // between recorded positions to keep the curve visually smooth.
+    auto centerOf = [](CCRect const& r) {
+        return ccp(r.getMidX(), r.getMidY());
+    };
+
     for (std::size_t i = 0; i < history.size(); ++i) {
         auto const& rect = history[i];
         if (rect.size.width <= 0.f || rect.size.height <= 0.f) continue;
+
+        CCPoint a = centerOf(rect);
+        CCPoint b = centerOf(history[std::min(i + 1, history.size() - 1)]);
+        float dx = b.x - a.x;
+        float dy = b.y - a.y;
+        float distance = std::sqrt(dx * dx + dy * dy);
+        int steps = std::max(1, std::min(24,
+            static_cast<int>(std::ceil(distance / 2.5f))));
+
         float progress = history.size() <= 1 ? 1.f :
             static_cast<float>(i) / static_cast<float>(history.size() - 1);
-        float alpha = 0.025f + 0.16f * progress;
-        drawRect(m_trailNode, rect,
-            ccc4f(0.02f, 0.38f, 1.f, alpha),
-            ccc4f(0.05f, 0.65f, 1.f, 0.08f + 0.30f * progress));
+        float alpha = 0.06f + 0.26f * progress;
+        float radius = std::max(2.f,
+            std::min(rect.size.width, rect.size.height) * 0.46f);
+
+        for (int step = 0; step <= steps; ++step) {
+            float t = static_cast<float>(step) / steps;
+            CCPoint p = ccp(a.x + dx * t, a.y + dy * t);
+            m_trailNode->drawDot(
+                p,
+                radius,
+                ccc4f(0.02f, 0.48f, 1.f, alpha)
+            );
+        }
     }
 }
-
 void Projection::drawLethalRegions(std::vector<CCRect> const& regions) {
     for (auto const& rect : regions) drawLethal(rect);
 }

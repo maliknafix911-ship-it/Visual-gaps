@@ -209,7 +209,11 @@ static void finishPlaybackAttempt(bool survived, bool completed) {
 
     GapResult result = analyzer.finishAttempt(survived, completed);
 
-    showAttemptResult(result);
+    // During AUTO, never open a modal after each experiment: doing so
+    // would interrupt the unattended sweep and require manual dismissal.
+    if (!g_autoSweepActive)
+        showAttemptResult(result);
+
     if (g_autoSweepActive)
         g_autoSweepPending = true;
 }

@@ -19,6 +19,18 @@
 using namespace geode::prelude;
 
 static bool g_macroInjecting = false;
+static constexpr char const* LAST_MACRO_FILE = "visual-gaps-last-run.vgaps";
+static void saveLastMacro() {
+    auto& recorder = getMacroRecorder();
+    if (recorder.isRecording()) recorder.stop();
+    if (!recorder.getData().inputs.empty() && !recorder.save(LAST_MACRO_FILE))
+        log::warn("Visual Gaps: could not save replay macro");
+}
+static size_t firstRecordedPress(MacroData const& data) {
+    for (size_t i = 0; i < data.inputs.size(); ++i)
+        if (data.inputs[i].pressed) return i;
+    return static_cast<size_t>(-1);
+}
 
 static size_t g_verificationIndex = 0;
 static size_t g_verifiedSnapshots = 0;
@@ -285,8 +297,67 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         if (!m_fields->projection.init(this))
             log::error("Visual Gaps: projection initialization failed");
 
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto controls = CCMenu::create();
+        controls->setPosition(CCPointZero);
+        auto addControl = [this, controls](char const* label, float x, SEL_MenuHandler callback) {
+            auto item = CCMenuItemSpriteExtra::create(ButtonSprite::create(label), this, callback);
+            item->setPosition(ccp(x, 28.f));
+            controls->addChild(item);
+        };
+        addControl("REC", winSize.width - 190.f, menu_selector(VisualGapsPlayLayer::onVGRecord));
+        addControl("PLAY", winSize.width - 135.f, menu_selector(VisualGapsPlayLayer::onVGPlay));
+        addControl("-1F", winSize.width - 80.f, menu_selector(VisualGapsPlayLayer::onVGEarlier));
+        addControl("+1F", winSize.width - 25.f, menu_selector(VisualGapsPlayLayer::onVGLater));
+        this->addChild(controls, 1000);
         return true;
     }
+
+    void onVGRecord(CCObject*) {
+        auto& recorder = getMacroRecorder();
+        if (recorder.isRecording()) {
+            saveLastMacro();
+            FLAlertLayer::create("Visual Gaps", "Recording saved. Press PLAY to replay it.", "OK")->show();
+            return;
+        }
+        getMacroPlayer().stop();
+        getGapAnalyzer().clear();
+        recorder.start(0, "Recorded Geometry Dash run");
+        resetMacroTick();
+        this->resetLevel();
+        FLAlertLayer::create("Visual Gaps", "Recording started. Play the section, then press REC again to save.", "OK")->show();
+    }
+    void onVGPlay(CCObject*) {
+        if (getMacroRecorder().isRecording()) saveLastMacro();
+        auto& player = getMacroPlayer();
+        if (!player.load(LAST_MACRO_FILE)) {
+            FLAlertLayer::create("Visual Gaps", "No saved recording found. Press REC and record a run first.", "OK")->show();
+            return;
+        }
+        getGapAnalyzer().clear();
+        player.start();
+        resetMacroTick();
+        this->resetLevel();
+    }
+    void startVGTimingTest(int offset) {
+        if (getMacroRecorder().isRecording()) saveLastMacro();
+        auto& player = getMacroPlayer();
+        if (!player.load(LAST_MACRO_FILE)) {
+            FLAlertLayer::create("Visual Gaps", "Record a run first using REC.", "OK")->show();
+            return;
+        }
+        size_t clickIndex = firstRecordedPress(player.getData());
+        if (clickIndex == static_cast<size_t>(-1)) {
+            FLAlertLayer::create("Visual Gaps", "The recording contains no player press events.", "OK")->show();
+            return;
+        }
+        getGapAnalyzer().clear();
+        player.startPerturbed(clickIndex, offset);
+        resetMacroTick();
+        this->resetLevel();
+    }
+    void onVGEarlier(CCObject*) { startVGTimingTest(-2); }
+    void onVGLater(CCObject*) { startVGTimingTest(2); }
 
     void resetLevel() {
         auto& player = getMacroPlayer();
@@ -300,6 +371,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         m_fields->reachability2.clear();
         m_fields->hitboxHistory.clear();
         m_fields->projection.clear();
+        if (getMacroRecorder().isRecording()) resetMacroTick();
 
         if (restartMacro) {
             resetMacroTick();
@@ -320,8 +392,11 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         PlayLayer::destroyPlayer(player, object);
 
-        if (trackedAttempt)
+        if (trackedAttempt) {
+            getMacroPlayer().stop();
             finishPlaybackAttempt(false, false);
+        }
+        if (player == m_player1 && getMacroRecorder().isRecording()) saveLastMacro();
     }
 
     void levelComplete() {
@@ -330,8 +405,11 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         PlayLayer::levelComplete();
 
-        if (trackedAttempt)
+        if (trackedAttempt) {
+            getMacroPlayer().stop();
             finishPlaybackAttempt(true, true);
+        }
+        if (getMacroRecorder().isRecording()) saveLastMacro();
     }
 
     CCPoint objectPointToPlayLayer(CCPoint point) {

@@ -234,6 +234,8 @@ static void showAttemptResult(GapResult result) {
         message = "Playback completed successfully.";
     else if (result == GapResult::Lethal)
         message = "Playback ended in death.";
+    else if (result == GapResult::Diverged)
+        message = "Player survived, but did not rejoin the recorded route.";
     else
         message = "Playback ended without a verified result.";
 
@@ -243,8 +245,11 @@ static void showAttemptResult(GapResult result) {
     message += " | Safe: " +
         std::to_string(analyzer.getSafeSamples().size());
 
-    message += " | Lethal: " +
+    message += " | Dead: " +
         std::to_string(analyzer.getLethalSamples().size());
+
+    message += " | Diverged: " +
+        std::to_string(analyzer.getUnsafeSamples().size() - analyzer.getLethalSamples().size());
 
     message += "\n\n--- Verification ---";
 
@@ -279,7 +284,9 @@ static void finishPlaybackAttempt(bool survived, bool completed) {
         ? SimulationLegOutcome::Recovered
         : result == GapResult::Lethal
             ? SimulationLegOutcome::Dead
-            : SimulationLegOutcome::Diverged;
+            : result == GapResult::Diverged
+                ? SimulationLegOutcome::Diverged
+                : SimulationLegOutcome::Unverified;
     g_simulationTrace.finishLeg(outcome);
 
     // During AUTO, never open a modal after each experiment: doing so
@@ -851,7 +858,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         for (auto const& leg : g_simulationTrace.getLegs()) {
             auto* destination = leg.outcome == SimulationLegOutcome::Recovered
                 ? &replaySafeRects
-                : leg.outcome == SimulationLegOutcome::Dead
+                : (leg.outcome == SimulationLegOutcome::Dead ||
+                   leg.outcome == SimulationLegOutcome::Diverged)
                     ? &replayLethalRects : nullptr;
             if (!destination) continue;
             for (auto const& point : leg.points)

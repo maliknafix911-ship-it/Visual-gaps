@@ -43,6 +43,13 @@ static float g_maxRotationError = 0.f;
 
 static bool g_verificationStarted = false;
 
+// Route recovery must follow consecutive, forward-moving baseline samples.
+// This prevents a repeated position elsewhere in the level from being
+// mistaken for a genuine rejoin.
+static size_t g_routeRecoveryIndex = 0;
+static unsigned int g_routeRecoveryStreak = 0;
+static uint64_t g_lastRouteRecoveryTick = 0;
+
 static void resetVerification() {
     g_verificationIndex = 0;
     g_verifiedSnapshots = 0;
@@ -51,6 +58,9 @@ static void resetVerification() {
     g_maxVelocityError = 0.f;
     g_maxRotationError = 0.f;
     g_verificationStarted = false;
+    g_routeRecoveryIndex = 0;
+    g_routeRecoveryStreak = 0;
+    g_lastRouteRecoveryTick = 0;
 }
 
 static void verifySnapshot(uint64_t tick, PlayerObject* player) {
@@ -73,15 +83,20 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
 
         auto position = player->getPosition();
 
-        // A perturbed replay is considered recovered only when its live
-        // position, vertical velocity and rotation converge on a later
-        // point of the recorded baseline route (not merely because it is alive).
+        // Require three consecutive matches against later baseline samples.
+        // Candidate indices only move forward, so repeated positions elsewhere
+        // in the level cannot falsely mark a route rejoin.
         auto& gapAnalyzer = getGapAnalyzer();
         if (gapAnalyzer.isAttemptActive() &&
             tick > gapAnalyzer.getCurrentClickTick() + 6) {
-            for (auto const& routePoint : snapshots) {
-                if (routePoint.tick <= gapAnalyzer.getCurrentClickTick() + 6)
+            bool matchedForwardSample = false;
+            for (size_t routeIndex = g_routeRecoveryIndex;
+                 routeIndex < snapshots.size(); ++routeIndex) {
+                auto const& routePoint = snapshots[routeIndex];
+                if (routePoint.tick <= gapAnalyzer.getCurrentClickTick() + 6 ||
+                    routePoint.tick <= g_lastRouteRecoveryTick)
                     continue;
+
                 float rx = position.x - routePoint.x;
                 float ry = position.y - routePoint.y;
                 float routePositionError = std::sqrt(rx * rx + ry * ry);
@@ -89,13 +104,21 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
                     std::fabs(player->m_yVelocity - routePoint.yVelocity);
                 float routeRotationError =
                     std::fabs(player->getRotation() - routePoint.rotation);
-                if (routePositionError <= 2.0f &&
-                    routeVelocityError <= 5.0f &&
-                    routeRotationError <= 5.0f) {
-                    gapAnalyzer.markRouteRecovered();
+
+                if (routePositionError <= 3.0f &&
+                    routeVelocityError <= 8.0f &&
+                    routeRotationError <= 8.0f) {
+                    g_routeRecoveryIndex = routeIndex + 1;
+                    g_lastRouteRecoveryTick = routePoint.tick;
+                    ++g_routeRecoveryStreak;
+                    matchedForwardSample = true;
+                    if (g_routeRecoveryStreak >= 3)
+                        gapAnalyzer.markRouteRecovered();
                     break;
                 }
             }
+            if (!matchedForwardSample)
+                g_routeRecoveryStreak = 0;
         }
 
         float dx = position.x - expected.x;

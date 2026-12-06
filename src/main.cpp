@@ -338,20 +338,15 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
                 if (
                     input.pressed &&
                     analyzer.isAttemptActive() &&
-                    m_player1
+                    m_player1 &&
+                    getMacroTick() == player.getPerturbedClickTick() &&
+                    input.button == player.getPerturbedClickButton()
                 ) {
                     auto pos = m_player1->getPosition();
-
-                    bool alreadyTrackingClick = analyzer.hasClick();
-                    analyzer.noteClick(
-                        getMacroTick(),
-                        pos.x,
-                        pos.y
-                    );
-                    // One trace belongs to the perturbed click being tested,
-                    // not every later click in the replay.
-                    if (!alreadyTrackingClick && analyzer.hasClick())
-                        g_simulationTrace.beginLeg(getMacroTick(), pos);
+                    analyzer.noteClick(getMacroTick(), pos.x, pos.y);
+                    // Start the captured leg at the exact click whose timing
+                    // was shifted, not at an earlier unchanged click.
+                    g_simulationTrace.beginLeg(getMacroTick(), pos);
                 }
 
                 GJBaseGameLayer::handleButton(

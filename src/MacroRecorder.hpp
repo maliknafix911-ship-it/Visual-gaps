@@ -19,12 +19,21 @@ struct MacroSnapshot {
     float x = 0.f;
     float y = 0.f;
     float yVelocity = 0.f;
+    float xVelocity = 0.f;
     float rotation = 0.f;
+    float hitboxX = 0.f;
+    float hitboxY = 0.f;
+    float hitboxWidth = 0.f;
+    float hitboxHeight = 0.f;
+    int mode = 0;
+    bool upsideDown = false;
+    bool mini = false;
+    bool onGround = false;
     bool isDead = false;
 };
 
 struct MacroData {
-    int version = 1;
+    int version = 2;
     int levelID = 0;
     std::string levelName;
     std::vector<MacroInput> inputs;

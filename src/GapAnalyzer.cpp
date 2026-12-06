@@ -127,9 +127,10 @@ GapResult GapAnalyzer::classify(
     if (sample.returnedToRoute)
         return GapResult::Safe;
 
-    // A completed but divergent run is not proven safe for the baseline
-    // route. Keep it unverified rather than painting it green.
-    return GapResult::Unverified;
+    // Surviving without rejoining the baseline is not safe for the route.
+    // Keep it distinct from a death in the data, but render it red as an
+    // unrecoverable timing variation.
+    return GapResult::Diverged;
 }
 
 std::vector<GapSample> GapAnalyzer::getSafeSamples() const {
@@ -148,6 +149,18 @@ std::vector<GapSample> GapAnalyzer::getLethalSamples() const {
 
     for (auto const& sample : m_samples) {
         if (classify(sample) == GapResult::Lethal)
+            result.push_back(sample);
+    }
+
+    return result;
+}
+
+std::vector<GapSample> GapAnalyzer::getUnsafeSamples() const {
+    std::vector<GapSample> result;
+
+    for (auto const& sample : m_samples) {
+        auto resultType = classify(sample);
+        if (resultType == GapResult::Lethal || resultType == GapResult::Diverged)
             result.push_back(sample);
     }
 

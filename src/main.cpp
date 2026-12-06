@@ -306,14 +306,15 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         controls->setPosition(CCPointZero);
         auto addControl = [this, controls](char const* label, float x, SEL_MenuHandler callback) {
             auto item = CCMenuItemSpriteExtra::create(ButtonSprite::create(label), this, callback);
-            item->setPosition(ccp(x, 28.f));
+            item->setScale(0.48f);
+            item->setPosition(ccp(x, 48.f));
             controls->addChild(item);
         };
-        addControl("NEXT", winSize.width - 245.f, menu_selector(VisualGapsPlayLayer::onVGNextClick));
-        addControl("REC", winSize.width - 190.f, menu_selector(VisualGapsPlayLayer::onVGRecord));
+        addControl("NEXT", winSize.width - 225.f, menu_selector(VisualGapsPlayLayer::onVGNextClick));
+        addControl("REC", winSize.width - 180.f, menu_selector(VisualGapsPlayLayer::onVGRecord));
         addControl("PLAY", winSize.width - 135.f, menu_selector(VisualGapsPlayLayer::onVGPlay));
-        addControl("-1F", winSize.width - 80.f, menu_selector(VisualGapsPlayLayer::onVGEarlier));
-        addControl("+1F", winSize.width - 25.f, menu_selector(VisualGapsPlayLayer::onVGLater));
+        addControl("-1F", winSize.width - 90.f, menu_selector(VisualGapsPlayLayer::onVGEarlier));
+        addControl("+1F", winSize.width - 45.f, menu_selector(VisualGapsPlayLayer::onVGLater));
         this->addChild(controls, 1000);
         return true;
     }
@@ -388,8 +389,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             " of " + std::to_string(count);
         FLAlertLayer::create("Visual Gaps", selectionMessage.c_str(), "OK")->show();
     }
-    void onVGEarlier(CCObject*) { startVGTimingTest(-2); }
-    void onVGLater(CCObject*) { startVGTimingTest(2); }
+    void onVGEarlier(CCObject*) { startVGTimingTest(-1); }
+    void onVGLater(CCObject*) { startVGTimingTest(1); }
 
     void resetLevel() {
         auto& player = getMacroPlayer();

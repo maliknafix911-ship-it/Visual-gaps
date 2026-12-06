@@ -11,6 +11,7 @@ struct ScannedObject {
     int objectID = 0;
     CCRect rect;
     std::vector<CCPoint> collisionPolygon;
+    bool usesOrientedBox = false;
     bool isLethal = false;
 };
 

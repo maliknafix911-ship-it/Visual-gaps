@@ -16,21 +16,65 @@ bool overlaps(CCRect const& a, CCRect const& b) {
         a.getMinY() < b.getMaxY() && a.getMaxY() > b.getMinY();
 }
 
-bool circleOverlapsRect(CCPoint center, float radius, CCRect const& rect) {
-    const float closestX = std::max(rect.getMinX(), std::min(center.x, rect.getMaxX()));
-    const float closestY = std::max(rect.getMinY(), std::min(center.y, rect.getMaxY()));
-    const float dx = center.x - closestX, dy = center.y - closestY;
-    return dx * dx + dy * dy <= radius * radius;
+bool polygonOverlapsRect(
+    std::vector<CCPoint> const& polygon,
+    CCRect const& rect
+) {
+    if (polygon.size() < 3) return false;
+    const CCPoint corners[4] = {
+        ccp(rect.getMinX(), rect.getMinY()),
+        ccp(rect.getMaxX(), rect.getMinY()),
+        ccp(rect.getMaxX(), rect.getMaxY()),
+        ccp(rect.getMinX(), rect.getMaxY())
+    };
+
+    auto separatedOnAxis = [&](float ax, float ay) {
+        float polyMin = polygon[0].x * ax + polygon[0].y * ay;
+        float polyMax = polyMin;
+        for (auto const& p : polygon) {
+            const float projection = p.x * ax + p.y * ay;
+            polyMin = std::min(polyMin, projection);
+            polyMax = std::max(polyMax, projection);
+        }
+        float rectMin = corners[0].x * ax + corners[0].y * ay;
+        float rectMax = rectMin;
+        for (auto const& p : corners) {
+            const float projection = p.x * ax + p.y * ay;
+            rectMin = std::min(rectMin, projection);
+            rectMax = std::max(rectMax, projection);
+        }
+        return polyMax < rectMin || rectMax < polyMin;
+    };
+
+    if (separatedOnAxis(1.f, 0.f) || separatedOnAxis(0.f, 1.f))
+        return false;
+    for (std::size_t i = 0; i < polygon.size(); ++i) {
+        const auto& a = polygon[i];
+        const auto& b = polygon[(i + 1) % polygon.size()];
+        const float edgeX = b.x - a.x;
+        const float edgeY = b.y - a.y;
+        if (separatedOnAxis(-edgeY, edgeX)) return false;
+    }
+    return true;
+}
+
+bool circleHitsPlayer(CCPoint center, float radius, CCRect const& playerBox) {
+    // Geometry Dash's standard radius-hazard branch compares the distance
+    // between player centres against hazard radius + half player width.
+    const float dx = center.x - (playerBox.getMinX() + playerBox.size.width * 0.5f);
+    const float dy = center.y - (playerBox.getMinY() + playerBox.size.height * 0.5f);
+    const float combined = radius + playerBox.size.width * 0.5f;
+    return dx * dx + dy * dy <= combined * combined;
 }
 
 bool hitsHazard(CCRect const& box, CollisionScanner const& scanner) {
     for (auto const& object : scanner.getObjects()) {
         if (!object.isLethal) continue;
         if (object.usesCircle) {
-            // Match the game's radius-hazard centre test, conservatively
-            // expanding by half the player's width.
-            const float radius = object.collisionRadius + box.size.width * 0.5f;
-            if (circleOverlapsRect(object.circleCenter, radius, box)) return true;
+            if (circleHitsPlayer(object.circleCenter, object.collisionRadius, box))
+                return true;
+        } else if (object.usesOrientedBox && object.collisionPolygon.size() >= 3) {
+            if (polygonOverlapsRect(object.collisionPolygon, box)) return true;
         } else if (overlaps(box, object.rect)) {
             return true;
         }

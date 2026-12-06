@@ -9,6 +9,7 @@
 #include "Projection.hpp"
 #include "CollisionScanner.hpp"
 #include "PhysicsState.hpp"
+#include "SimulationTrace.hpp"
 #include "ReachabilityEngine.hpp"
 
 #include <algorithm>
@@ -20,6 +21,7 @@
 using namespace geode::prelude;
 
 static bool g_macroInjecting = false;
+static SimulationTrace g_simulationTrace;
 static constexpr char const* LAST_MACRO_FILE = "visual-gaps-last-run.vgaps";
 static size_t g_selectedClickOrdinal = 0;
 static bool g_autoSweepActive = false;
@@ -272,6 +274,18 @@ static void finishPlaybackAttempt(bool survived, bool completed) {
         return;
 
     GapResult result = analyzer.finishAttempt(survived, completed);
+
+    auto outcome = !survived ? SimulationLegOutcome::Dead
+        : analyzer.getSamples().empty() ? SimulationLegOutcome::Unverified
+        : SimulationLegOutcome::Unverified;
+    if (survived && analyzer.getSamples().size() > 0) {
+        auto const& latest = analyzer.getSamples().back();
+        if (latest.returnedToRoute)
+            outcome = SimulationLegOutcome::Recovered;
+        else
+            outcome = SimulationLegOutcome::Diverged;
+    }
+    g_simulationTrace.finishLeg(outcome);
 
     // During AUTO, never open a modal after each experiment: doing so
     // would interrupt the unattended sweep and require manual dismissal.

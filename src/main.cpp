@@ -466,8 +466,10 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             12
         );
 
-        // Draw each reachable hitbox separately; never fill a convex hull.
-        auto drawReachableSamples = [this](std::vector<ReachableSample> const& samples) {
+        // Convert all surviving sample hitboxes, then draw their geometric
+        // union as merged scanline spans instead of overlapping cyan blocks.
+        std::vector<CCRect> reachableRects;
+        auto collectReachableSamples = [this, &reachableRects](std::vector<ReachableSample> const& samples) {
             for (auto const& sample : samples) {
                 CCRect const& r = sample.hitbox;
                 CCPoint corners[4] = {
@@ -484,12 +486,10 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
                     minY = std::min(minY, corners[i].y);
                     maxY = std::max(maxY, corners[i].y);
                 }
-                m_fields->projection.drawSafe(
-                    CCRect(minX, minY, maxX - minX, maxY - minY)
-                );
+                reachableRects.emplace_back(minX, minY, maxX - minX, maxY - minY);
             }
         };
-        drawReachableSamples(m_fields->reachability.getSamples());
+        collectReachableSamples(m_fields->reachability.getSamples());
 
         // Project the second player independently when dual mode is active.
         // This visualizes its own survivable branches; combined dual-state
@@ -502,10 +502,12 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
                 1.f / 60.f,
                 12
             );
-            drawReachableSamples(m_fields->reachability2.getSamples());
+            collectReachableSamples(m_fields->reachability2.getSamples());
         } else {
             m_fields->reachability2.clear();
         }
+
+        m_fields->projection.drawSafeSamples(reachableRects);
 
         // Draw the historical player hitbox trail.
         std::vector<CCRect> trailInPlayLayer;

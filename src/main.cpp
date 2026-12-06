@@ -358,7 +358,7 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
                     analyzer.noteClick(getMacroTick(), pos.x, pos.y);
                     // Start the captured leg at the exact click whose timing
                     // was shifted, not at an earlier unchanged click.
-                    g_simulationTrace.beginLeg(getMacroTick(), pos);
+                    g_simulationTrace.beginLeg(\n                        getMacroTick(), pos, g_currentTimingInputIndex,\n                        g_currentBaselineInputTick, g_currentTimingOffset\n                    );
                 }
 
                 GJBaseGameLayer::handleButton(

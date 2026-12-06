@@ -275,16 +275,11 @@ static void finishPlaybackAttempt(bool survived, bool completed) {
 
     GapResult result = analyzer.finishAttempt(survived, completed);
 
-    auto outcome = !survived ? SimulationLegOutcome::Dead
-        : analyzer.getSamples().empty() ? SimulationLegOutcome::Unverified
-        : SimulationLegOutcome::Unverified;
-    if (survived && analyzer.getSamples().size() > 0) {
-        auto const& latest = analyzer.getSamples().back();
-        if (latest.returnedToRoute)
-            outcome = SimulationLegOutcome::Recovered;
-        else
-            outcome = SimulationLegOutcome::Diverged;
-    }
+    auto outcome = result == GapResult::Safe
+        ? SimulationLegOutcome::Recovered
+        : result == GapResult::Lethal
+            ? SimulationLegOutcome::Dead
+            : SimulationLegOutcome::Diverged;
     g_simulationTrace.finishLeg(outcome);
 
     // During AUTO, never open a modal after each experiment: doing so
@@ -347,12 +342,16 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
                 ) {
                     auto pos = m_player1->getPosition();
 
+                    bool alreadyTrackingClick = analyzer.hasClick();
                     analyzer.noteClick(
                         getMacroTick(),
                         pos.x,
                         pos.y
                     );
-                    g_simulationTrace.beginLeg(getMacroTick(), pos);
+                    // One trace belongs to the perturbed click being tested,
+                    // not every later click in the replay.
+                    if (!alreadyTrackingClick && analyzer.hasClick())
+                        g_simulationTrace.beginLeg(getMacroTick(), pos);
                 }
 
                 GJBaseGameLayer::handleButton(
@@ -516,6 +515,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
 
         getGapAnalyzer().clear();
+        g_simulationTrace.clear();
         g_autoSweepClickCursor = 0;
         g_autoSweepOffset = -AUTO_SWEEP_MAX_OFFSET;
         g_autoSweepActive = true;
@@ -532,6 +532,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
         getMacroPlayer().stop();
         getGapAnalyzer().clear();
+        g_simulationTrace.clear();
         recorder.start(0, "Recorded Geometry Dash run");
         resetMacroTick();
         this->resetLevel();
@@ -830,15 +831,9 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             m_fields->projection.clearRegions();
         std::vector<CCRect> replaySafeRects;
         std::vector<CCRect> replayLethalRects;
-        auto addReplaySample = [this, &playerObjectRect](
-            GapSample const& sample, std::vector<CCRect>& output
+        auto addTraceHitbox = [this](
+            CCRect const& objectRect, std::vector<CCRect>& output
         ) {
-            const float halfW = playerObjectRect.size.width * 0.5f;
-            const float halfH = playerObjectRect.size.height * 0.5f;
-            CCRect objectRect(
-                sample.x - halfW, sample.y - halfH,
-                halfW * 2.f, halfH * 2.f
-            );
             CCPoint corners[4] = {
                 objectPointToPlayLayer(ccp(objectRect.getMinX(), objectRect.getMinY())),
                 objectPointToPlayLayer(ccp(objectRect.getMinX(), objectRect.getMaxY())),
@@ -855,56 +850,21 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             }
             output.emplace_back(minX, minY, maxX - minX, maxY - minY);
         };
-        for (auto const& sample : getGapAnalyzer().getSafeSamples())
-            addReplaySample(sample, replaySafeRects);
-        for (auto const& sample : getGapAnalyzer().getLethalSamples())
-            addReplaySample(sample, replayLethalRects);
 
-        // Experimental full-system mode: show both replay-verified safe
-        // samples and approximate reachable branches. The kinematic branches
-        // are intentionally exposed now so they can be compared in-game and
-        // corrected against actual Geometry Dash physics.
-        m_fields->projection.drawLethalSamples(replayLethalRects);
-
-        m_fields->reachability.project(
-            m_fields->player1State, playerObjectRect, m_fields->scanner,
-            1.f / 60.f, 12
-        );
-        if (m_player2 && !m_player2->m_isDead) {
-            m_fields->reachability2.project(
-                m_fields->player2State, m_player2->getObjectRect(),
-                m_fields->scanner, 1.f / 60.f, 12
-            );
-        } else {
-            m_fields->reachability2.clear();
+        // Only completed real-engine replay traces are eligible for colored
+        // regions. A merely reachable approximation must never be green.
+        for (auto const& leg : g_simulationTrace.getLegs()) {
+            auto* destination = leg.outcome == SimulationLegOutcome::Recovered
+                ? &replaySafeRects
+                : leg.outcome == SimulationLegOutcome::Dead
+                    ? &replayLethalRects : nullptr;
+            if (!destination) continue;
+            for (auto const& point : leg.points)
+                addTraceHitbox(point.hitbox, *destination);
         }
 
-        std::vector<CCRect> experimentalSafeRects = replaySafeRects;
-        auto appendReachable = [&](ReachabilityEngine const& engine) {
-            for (auto const& sample : engine.getSamples()) {
-                auto const& r = sample.hitbox;
-                CCPoint corners[4] = {
-                    objectPointToPlayLayer(ccp(r.getMinX(), r.getMinY())),
-                    objectPointToPlayLayer(ccp(r.getMinX(), r.getMaxY())),
-                    objectPointToPlayLayer(ccp(r.getMaxX(), r.getMaxY())),
-                    objectPointToPlayLayer(ccp(r.getMaxX(), r.getMinY()))
-                };
-                float minX = corners[0].x, maxX = corners[0].x;
-                float minY = corners[0].y, maxY = corners[0].y;
-                for (int i = 1; i < 4; ++i) {
-                    minX = std::min(minX, corners[i].x);
-                    maxX = std::max(maxX, corners[i].x);
-                    minY = std::min(minY, corners[i].y);
-                    maxY = std::max(maxY, corners[i].y);
-                }
-                experimentalSafeRects.emplace_back(
-                    minX, minY, maxX - minX, maxY - minY
-                );
-            }
-        };
-        appendReachable(m_fields->reachability);
-        appendReachable(m_fields->reachability2);
-        m_fields->projection.drawSafeSamples(experimentalSafeRects);
+        m_fields->projection.drawLethalSamples(replayLethalRects);
+        m_fields->projection.drawSafeSamples(replaySafeRects);
 
         }
 

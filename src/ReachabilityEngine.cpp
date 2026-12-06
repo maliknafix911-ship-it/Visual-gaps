@@ -59,7 +59,21 @@ void ReachabilityEngine::project(
     Branch initial;
     initial.x = player.position.x;
     initial.y = player.position.y;
-    initial.vx = player.horizontalVelocity;
+    // In normal auto-scrolling modes getCurrentXVelocity() can be zero;
+    // m_playerSpeed is the actual forward speed exposed by PlayerObject.
+    float forwardSpeed = std::fabs(player.horizontalVelocity);
+    if (player.platformer) {
+        forwardSpeed = std::fabs(player.platformerHorizontalVelocity);
+    } else if (forwardSpeed < 1.f) {
+        forwardSpeed = std::fabs(player.playerSpeed * player.speedMultiplier);
+    }
+    if (forwardSpeed < 1.f)
+        forwardSpeed = 250.f; // conservative fallback for standard gameplay
+
+    float direction = player.goingLeft ? -1.f : 1.f;
+    initial.vx = player.platformer
+        ? player.platformerHorizontalVelocity
+        : direction * forwardSpeed;
     initial.vy = player.verticalVelocity;
     initial.upsideDown = player.upsideDown;
     initial.grounded = player.onGround;
@@ -67,7 +81,7 @@ void ReachabilityEngine::project(
     std::vector<Branch> frontier{initial};
     const float gravity = std::max(0.f, std::fabs(player.gravity)) *
         std::max(0.1f, player.gravityScale);
-    const float speed = std::max(1.f, std::fabs(player.horizontalVelocity));
+    const float speed = std::max(1.f, std::fabs(initial.vx));
     const float maxX = initial.x + speed * dt * static_cast<float>(steps) + 120.f;
     const float quantum = std::max(5.f, std::min(halfW, halfH) * 0.65f);
 
@@ -125,6 +139,8 @@ void ReachabilityEngine::project(
                 }
 
                 b.inputWasDown = pressed;
+                // Auto modes advance horizontally even when the player's
+                // instantaneous input velocity field reports zero.
                 b.x += b.vx * dt;
                 b.y += b.vy * dt;
                 if (b.x > maxX || b.x < initial.x - 16.f) continue;

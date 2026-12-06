@@ -30,7 +30,7 @@ public:
     ) const;
 
     std::vector<std::vector<CCPoint>> getDangerPolygons(
-        float padding = 12.f
+        CCSize padding = CCSize(12.f, 12.f)
     ) const;
 
     // Approximate hazard-free cells, not verified safe ground.

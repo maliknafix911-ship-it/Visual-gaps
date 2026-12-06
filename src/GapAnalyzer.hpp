@@ -47,7 +47,11 @@ class GapAnalyzer {
 public:
     void clear();
 
-    void beginAttempt(\n        std::size_t inputIndex = static_cast<std::size_t>(-1),\n        uint64_t baselineTick = 0,\n        int timingOffset = 0\n    );
+    void beginAttempt(
+        std::size_t inputIndex = static_cast<std::size_t>(-1),
+        uint64_t baselineTick = 0,
+        int timingOffset = 0
+    );
     void cancelAttempt();
 
     void noteClick(
@@ -68,7 +72,11 @@ public:
 
     void addSample(GapSample const& sample);
 
-    std::vector<GapSample> const& getSamples() const;\n\n    // Consecutive tested timing offsets for one recorded input. Unknown\n    // offsets are deliberately not filled in or assumed safe.\n    std::vector<InputFrameWindow> getFrameWindows(std::size_t inputIndex) const;
+    std::vector<GapSample> const& getSamples() const;
+
+    // Consecutive tested timing offsets for one recorded input. Unknown
+    // offsets are deliberately not filled in or assumed safe.
+    std::vector<InputFrameWindow> getFrameWindows(std::size_t inputIndex) const;
 
     bool isSafe(GapSample const& sample) const;
 

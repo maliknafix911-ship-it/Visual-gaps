@@ -206,7 +206,15 @@ std::vector<MacroInput> MacroPlayer::consumeInputsAtTick(uint64_t tick) {
         ++m_nextInput;
     }
 
-    if (m_nextInput >= m_scheduledInputs.size())
+    // Keep replay alive through the recorded route, even after the final
+    // input, so snapshot verification can observe a genuine route rejoin.
+    uint64_t finalTick = m_scheduledInputs.empty()
+        ? 0
+        : m_scheduledInputs.back().tick;
+    if (!m_data.snapshots.empty())
+        finalTick = std::max(finalTick, m_data.snapshots.back().tick);
+
+    if (m_nextInput >= m_scheduledInputs.size() && tick >= finalTick)
         m_playing = false;
 
     return result;

@@ -264,15 +264,22 @@ void Projection::drawPlayer(CCRect const& rect) {
 }
 
 void Projection::drawLethalSamples(std::vector<CCRect> const& samples) {
-    if (!m_hazardNode) return;
+    if (!m_hazardNode || samples.empty()) return;
+
+    // Merge the failed replay hitboxes into one occupancy union, matching the
+    // safe-region renderer. This avoids the separate glowing-block appearance.
+    std::vector<std::vector<CCPoint>> polygons;
+    polygons.reserve(samples.size());
     for (auto const& rect : samples) {
-        drawRect(
-            m_hazardNode,
-            rect,
-            ccc4f(1.f, 0.08f, 0.12f, 0.48f),
-            ccc4f(1.f, 0.18f, 0.2f, 0.9f)
-        );
+        if (rect.size.width <= 0.f || rect.size.height <= 0.f) continue;
+        polygons.push_back({
+            ccp(rect.getMinX(), rect.getMinY()),
+            ccp(rect.getMaxX(), rect.getMinY()),
+            ccp(rect.getMaxX(), rect.getMaxY()),
+            ccp(rect.getMinX(), rect.getMaxY())
+        });
     }
+    drawLethalPolygons(polygons);
 }
 
 void Projection::drawHitboxTrail(std::vector<CCRect> const& history) {

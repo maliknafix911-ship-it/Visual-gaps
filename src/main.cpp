@@ -793,7 +793,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         if (m_player2 && !m_player2->m_isDead) {
             m_fields->reachability2.project(
                 m_fields->player2State, m_player2->getObjectRect(),
-                m_fields->scanner, 1.f / 60.f, 24
+                m_fields->scanner, 1.f / 60.f, 12
             );
         } else {
             m_fields->reachability2.clear();

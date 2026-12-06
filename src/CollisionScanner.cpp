@@ -87,38 +87,10 @@ std::vector<CCPoint> makeHazardPolygon(
 
 }
 
-// Hazard identification
-
-bool CollisionScanner::isHazardID(int id) const {
-    switch (id) {
-        case 8: case 103:
-        case 177: case 178: case 179:
-        case 216: case 217: case 218:
-        case 392: case 458:
-        case 88: case 89: case 98:
-        case 9: case 39: case 61:
-        case 243: case 244:
-        case 363: case 364: case 365: case 366:
-        case 367: case 368:
-        case 397: case 398: case 399:
-        case 421: case 422: case 446: case 447:
-        case 667: case 675: case 676: case 677:
-        case 720: case 768: case 989: case 991:
-        case 1705: case 1706: case 1707:
-        case 1708: case 1709: case 1710:
-        case 1711: case 1712: case 1713: case 1714:
-        case 1715: case 1716: case 1717: case 1718:
-        case 1719: case 1720: case 1721: case 1722:
-        case 1723: case 1724: case 1725: case 1726:
-        case 1727: case 1728: case 1729: case 1730:
-        case 1731: case 1732: case 1733:
-        case 1734: case 1735: case 1736:
-            return true;
-        default:
-            return false;
-    }
-}
-
+// Geometry Dash maintains the authoritative hazard-collision list on
+// GJBaseGameLayer. Use that list instead of guessing from object IDs. This
+// includes custom-sized and less common hazard objects that the old switch
+// could silently miss.
 // Scanning
 
 void CollisionScanner::scan(
@@ -151,7 +123,11 @@ void CollisionScanner::scan(
         ScannedObject scanned;
         scanned.objectID = object->m_objectID;
         scanned.rect = rect;
-        scanned.isLethal = isHazardID(object->m_objectID);
+        scanned.isLethal = std::find(
+            layer->m_hazardCollisionObjects.begin(),
+            layer->m_hazardCollisionObjects.end(),
+            object
+        ) != layer->m_hazardCollisionObjects.end();
 
         m_objects.push_back(scanned);
     }

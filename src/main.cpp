@@ -855,6 +855,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
         m_fields->projection.drawHitboxTrail(trailInPlayLayer);
 
+        if (refreshRegions) {
         // Red is the forbidden player-centre region: each hazard is expanded
         // by the player's full live hitbox via a Minkowski sum. Any player
         // centre inside red would cause its hitbox to overlap a lethal hazard.
@@ -875,6 +876,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             convertedDangerPolygons.push_back(std::move(converted));
         }
         m_fields->projection.drawLethalPolygons(convertedDangerPolygons);
+
+        }
 
         // Draw the fixed player box and outline.
         drawPlayerProjection();

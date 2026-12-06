@@ -323,27 +323,15 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             );
         }
     }
-
-
-};
-
-// ============================================================
-// Visual Gaps rendering
-// ============================================================
-
-class $modify(VisualGapsPlayLayer, PlayLayer) {
-    struct Fields {
-        Projection projection;
-        CollisionScanner scanner;
-        ReachabilityEngine reachability;
-        ReachabilityEngine reachability2;
-        std::vector<CCRect> hitboxHistory;
-        VisualGapsPlayerState player1State;
-        VisualGapsPlayerState player2State;
-        unsigned int regionRefreshCounter = 0;
-    };
-
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
+        // processCommands belongs to GJBaseGameLayer and is called by its
+        // update loop. Ignore editor/other derived layers; only PlayLayer
+        // should drive Visual Gaps macro recording and playback.
+        if (!typeinfo_cast<PlayLayer*>(this)) {
+            GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
+            return;
+        }
+
         auto& recorder = getMacroRecorder();
         auto& player = getMacroPlayer();
         auto& analyzer = getGapAnalyzer();
@@ -393,27 +381,48 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             g_macroInjecting = false;
         }
 
-        PlayLayer::processCommands(dt, isHalfTick, isLastTick);
+        GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
 
-        // processCommands is the simulation-step callback. Its dt argument
-        // can be zero for command-processing passes, so it must not gate the
-        // macro clock or snapshot capture. Advance exactly once per callback.
-        (void)dt;
-        if (recording || playbackWasActive)
-            advanceMacroTick(isHalfTick ? 1 : 2);
+        // The game advances its command index only for positive-dt steps.
+        // Keep macro time and snapshots aligned with those real physics steps.
+        if (dt > 0.f) {
+            if (recording || playbackWasActive)
+                advanceMacroTick(isHalfTick ? 1 : 2);
 
-        if (recording)
-            recorder.recordSnapshot(getMacroTick(), m_player1);
+            if (recording)
+                recorder.recordSnapshot(getMacroTick(), m_player1);
 
-        if (playbackWasActive && m_player1)
-            g_simulationTrace.capture(getMacroTick(), m_player1);
+            if (playbackWasActive && m_player1)
+                g_simulationTrace.capture(getMacroTick(), m_player1);
 
-        if (playbackWasActive) {
-            verifySnapshot(getMacroTick(), m_player1);
-            if (!player.isPlaying() && analyzer.isAttemptActive())
-                finishPlaybackAttempt(true, false);
+            if (playbackWasActive) {
+                verifySnapshot(getMacroTick(), m_player1);
+                if (!player.isPlaying() && analyzer.isAttemptActive())
+                    finishPlaybackAttempt(true, false);
+            }
         }
     }
+
+
+};
+
+// ============================================================
+// Visual Gaps rendering
+// ============================================================
+
+class $modify(VisualGapsPlayLayer, PlayLayer) {
+    struct Fields {
+        Projection projection;
+        CollisionScanner scanner;
+        ReachabilityEngine reachability;
+        ReachabilityEngine reachability2;
+        std::vector<CCRect> hitboxHistory;
+        VisualGapsPlayerState player1State;
+        VisualGapsPlayerState player2State;
+        unsigned int regionRefreshCounter = 0;
+    };
+
+
 
     static constexpr std::size_t MAX_TRAIL_SAMPLES = 30;
 

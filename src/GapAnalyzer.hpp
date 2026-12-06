@@ -49,6 +49,8 @@ public:
     );
 
     bool isAttemptActive() const;
+    uint64_t getCurrentClickTick() const;
+    void markRouteRecovered();
 
     void addSample(GapSample const& sample);
 
@@ -76,6 +78,7 @@ private:
 
     bool m_attemptActive = false;
     bool m_hasClick = false;
+    bool m_routeRecovered = false;
 };
 
 GapAnalyzer& getGapAnalyzer();

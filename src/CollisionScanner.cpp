@@ -84,28 +84,47 @@ std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, CCSize paddi
 
 void CollisionScanner::scan(GJBaseGameLayer* layer, CCRect const& area) {
     m_objects.clear();
-    if (!layer || !layer->m_objects) return;
+    if (!layer) return;
 
-    unsigned int count = layer->m_objects->count();
-    for (unsigned int i = 0; i < count; ++i) {
-        auto* object = static_cast<GameObject*>(layer->m_objects->objectAtIndex(i));
-        if (!object) continue;
+    // Keep the ordinary object scan for reachability/diagnostics, but do not
+    // rely on m_objects alone to discover lethal geometry. Geometry Dash
+    // maintains a dedicated collision list; scan it as well so hazards that
+    // are omitted/deferred in the general object array are still projected.
+    std::vector<GameObject*> scannedPointers;
+    auto appendObject = [&](GameObject* object, bool knownLethal) {
+        if (!object) return;
+        if (std::find(scannedPointers.begin(), scannedPointers.end(), object) !=
+            scannedPointers.end()) {
+            if (knownLethal) {
+                for (auto& existing : m_objects) {
+                    // The object ID is not guaranteed unique for every
+                    // runtime instance, so pointer deduplication above is
+                    // authoritative; this fallback only upgrades the
+                    // matching instance in the current scan.
+                    if (existing.objectID == object->m_objectID) {
+                        existing.isLethal = true;
+                        break;
+                    }
+                }
+            }
+            return;
+        }
 
         CCRect rect = object->getObjectRect();
-        if (rect.size.width <= 0.f || rect.size.height <= 0.f || !overlaps(rect, area))
-            continue;
+        if (rect.size.width <= 0.f || rect.size.height <= 0.f) return;
 
+        // Rotated boxes and circular hazards can extend beyond the basic
+        // object rectangle. A modest broad-phase margin prevents them from
+        // flickering at the scan boundary; their exact footprint is built
+        // below from the live circle/OBB data.
+        if (!overlaps(paddedRect(rect, 64.f), area)) return;
+
+        scannedPointers.push_back(object);
         ScannedObject scanned;
         scanned.objectID = object->m_objectID;
         scanned.rect = rect;
-        scanned.isLethal = std::find(
-            layer->m_hazardCollisionObjects.begin(),
-            layer->m_hazardCollisionObjects.end(),
-            object
-        ) != layer->m_hazardCollisionObjects.end();
+        scanned.isLethal = knownLethal;
 
-        // Geometry Dash routes objects with m_objectRadius through
-        // playerCircleCollision instead of ordinary rectangle collision.
         scanned.collisionRadius = object->m_objectRadius;
         if (scanned.collisionRadius > 0.f) {
             scanned.collisionRadius *= std::max(object->m_scaleX, object->m_scaleY);
@@ -121,7 +140,27 @@ void CollisionScanner::scan(GJBaseGameLayer* layer, CCRect const& area) {
             }
         }
         m_objects.push_back(std::move(scanned));
+    };
+
+    if (layer->m_objects) {
+        unsigned int count = layer->m_objects->count();
+        for (unsigned int i = 0; i < count; ++i) {
+            auto* object = static_cast<GameObject*>(layer->m_objects->objectAtIndex(i));
+            if (!object) continue;
+            const bool lethal = std::find(
+                layer->m_hazardCollisionObjects.begin(),
+                layer->m_hazardCollisionObjects.end(),
+                object
+            ) != layer->m_hazardCollisionObjects.end();
+            appendObject(object, lethal);
+        }
     }
+
+    // Supplemental authoritative pass over the game's live lethal-object
+    // list. This catches hazard instances not present in m_objects and
+    // upgrades any already-scanned instance to lethal.
+    for (auto* hazard : layer->m_hazardCollisionObjects)
+        appendObject(hazard, true);
 }
 
 void CollisionScanner::clear() { m_objects.clear(); }

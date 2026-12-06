@@ -13,6 +13,7 @@ public:
     bool load(std::string const& filename);
 
     void start();
+    void startPerturbed(size_t inputIndex, int tickOffset);
     void stop();
 
     bool isPlaying() const;
@@ -27,6 +28,8 @@ private:
     MacroData m_data;
     size_t m_nextInput = 0;
     bool m_playing = false;
+    size_t m_perturbInputIndex = static_cast<size_t>(-1);
+    int m_tickOffset = 0;
 };
 
 MacroPlayer& getMacroPlayer();

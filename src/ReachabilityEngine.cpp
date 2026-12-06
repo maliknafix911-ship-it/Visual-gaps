@@ -59,12 +59,17 @@ bool polygonOverlapsRect(
 }
 
 bool circleHitsPlayer(CCPoint center, float radius, CCRect const& playerBox) {
-    // Geometry Dash's standard radius-hazard branch compares the distance
-    // between player centres against hazard radius + half player width.
-    const float dx = center.x - (playerBox.getMinX() + playerBox.size.width * 0.5f);
-    const float dy = center.y - (playerBox.getMinY() + playerBox.size.height * 0.5f);
-    const float combined = radius + playerBox.size.width * 0.5f;
-    return dx * dx + dy * dy <= combined * combined;
+    // Exact circle-vs-axis-aligned-player-rectangle overlap. Using the
+    // nearest point avoids the oversized bounding-circle false positives.
+    const float nearestX = std::max(
+        playerBox.getMinX(), std::min(center.x, playerBox.getMaxX())
+    );
+    const float nearestY = std::max(
+        playerBox.getMinY(), std::min(center.y, playerBox.getMaxY())
+    );
+    const float dx = center.x - nearestX;
+    const float dy = center.y - nearestY;
+    return dx * dx + dy * dy <= radius * radius;
 }
 
 bool hitsHazard(CCRect const& box, CollisionScanner const& scanner) {

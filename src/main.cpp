@@ -117,10 +117,37 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
                     std::fabs(player->m_yVelocity - routePoint.yVelocity);
                 float routeRotationError =
                     std::fabs(player->getRotation() - routePoint.rotation);
+                float routeXVelocityError =
+                    std::fabs(player->getCurrentXVelocity() - routePoint.xVelocity);
+
+                auto liveHitbox = player->getObjectRect();
+                float hitboxError = std::max({
+                    std::fabs(liveHitbox.origin.x - routePoint.hitboxX),
+                    std::fabs(liveHitbox.origin.y - routePoint.hitboxY),
+                    std::fabs(liveHitbox.size.width - routePoint.hitboxWidth),
+                    std::fabs(liveHitbox.size.height - routePoint.hitboxHeight)
+                });
+
+                int liveMode = 0;
+                if (player->m_isShip) liveMode = 1;
+                else if (player->m_isBall) liveMode = 2;
+                else if (player->m_isBird) liveMode = 3;
+                else if (player->m_isDart) liveMode = 4;
+                else if (player->m_isRobot) liveMode = 5;
+                else if (player->m_isSpider) liveMode = 6;
+                else if (player->m_isSwing) liveMode = 7;
+
+                bool samePlayerState =
+                    liveMode == routePoint.mode &&
+                    player->m_isUpsideDown == routePoint.upsideDown &&
+                    (player->m_vehicleSize != 1.f) == routePoint.mini;
 
                 if (routePositionError <= 3.0f &&
                     routeVelocityError <= 8.0f &&
-                    routeRotationError <= 8.0f) {
+                    routeXVelocityError <= 8.0f &&
+                    routeRotationError <= 8.0f &&
+                    hitboxError <= 2.0f &&
+                    samePlayerState) {
                     g_routeRecoveryIndex = routeIndex + 1;
                     g_lastRouteRecoveryTick = routePoint.tick;
                     ++g_routeRecoveryStreak;
@@ -142,6 +169,15 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
             std::fabs(player->m_yVelocity - expected.yVelocity);
         float rotationError =
             std::fabs(player->getRotation() - expected.rotation);
+        float xVelocityError =
+            std::fabs(player->getCurrentXVelocity() - expected.xVelocity);
+        auto liveHitbox = player->getObjectRect();
+        float hitboxError = std::max({
+            std::fabs(liveHitbox.origin.x - expected.hitboxX),
+            std::fabs(liveHitbox.origin.y - expected.hitboxY),
+            std::fabs(liveHitbox.size.width - expected.hitboxWidth),
+            std::fabs(liveHitbox.size.height - expected.hitboxHeight)
+        });
 
         g_maxPositionError =
             std::max(g_maxPositionError, positionError);
@@ -157,7 +193,9 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
         if (
             positionError > 0.5f ||
             velocityError > 0.5f ||
-            rotationError > 1.f
+            xVelocityError > 0.5f ||
+            rotationError > 1.f ||
+            hitboxError > 0.5f
         ) {
             ++g_mismatchedSnapshots;
         }

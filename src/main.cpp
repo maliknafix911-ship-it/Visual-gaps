@@ -20,6 +20,7 @@ using namespace geode::prelude;
 
 static bool g_macroInjecting = false;
 static constexpr char const* LAST_MACRO_FILE = "visual-gaps-last-run.vgaps";
+static size_t g_selectedClickOrdinal = 0;
 static void saveLastMacro() {
     auto& recorder = getMacroRecorder();
     if (recorder.isRecording()) recorder.stop();
@@ -308,6 +309,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             item->setPosition(ccp(x, 28.f));
             controls->addChild(item);
         };
+        addControl("NEXT", winSize.width - 245.f, menu_selector(VisualGapsPlayLayer::onVGNextClick));
         addControl("REC", winSize.width - 190.f, menu_selector(VisualGapsPlayLayer::onVGRecord));
         addControl("PLAY", winSize.width - 135.f, menu_selector(VisualGapsPlayLayer::onVGPlay));
         addControl("-1F", winSize.width - 80.f, menu_selector(VisualGapsPlayLayer::onVGEarlier));
@@ -349,15 +351,41 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             FLAlertLayer::create("Visual Gaps", "Record a run first using REC.", "OK")->show();
             return;
         }
-        size_t clickIndex = firstRecordedPress(player.getData());
+        size_t clickIndex = static_cast<size_t>(-1);
+        size_t ordinal = 0;
+        for (size_t i = 0; i < player.getData().inputs.size(); ++i) {
+            if (!player.getData().inputs[i].pressed)
+                continue;
+            if (ordinal++ == g_selectedClickOrdinal) {
+                clickIndex = i;
+                break;
+            }
+        }
+        if (clickIndex == static_cast<size_t>(-1)) {
+            g_selectedClickOrdinal = 0;
+            clickIndex = firstRecordedPress(player.getData());
+        }
         if (clickIndex == static_cast<size_t>(-1)) {
             FLAlertLayer::create("Visual Gaps", "The recording contains no player press events.", "OK")->show();
             return;
         }
-        getGapAnalyzer().clear();
         player.startPerturbed(clickIndex, offset);
         resetMacroTick();
         this->resetLevel();
+    }
+    void onVGNextClick(CCObject*) {
+        auto& player = getMacroPlayer();
+        if (!player.load(LAST_MACRO_FILE)) {
+            FLAlertLayer::create("Visual Gaps", "Record a run first using REC.", "OK")->show();
+            return;
+        }
+        size_t count = 0;
+        for (auto const& input : player.getData().inputs)
+            if (input.pressed) ++count;
+        if (count > 0) g_selectedClickOrdinal = (g_selectedClickOrdinal + 1) % count;
+        FLAlertLayer::create("Visual Gaps",
+            fmt::format("Selected click {} of {}", g_selectedClickOrdinal + 1, count).c_str(),
+            "OK")->show();
     }
     void onVGEarlier(CCObject*) { startVGTimingTest(-2); }
     void onVGLater(CCObject*) { startVGTimingTest(2); }

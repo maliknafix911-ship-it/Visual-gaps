@@ -60,6 +60,31 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
 
         auto position = player->getPosition();
 
+        // A perturbed replay is considered recovered only when its live
+        // position, vertical velocity and rotation converge on a later
+        // point of the recorded baseline route (not merely because it is alive).
+        auto& gapAnalyzer = getGapAnalyzer();
+        if (gapAnalyzer.isAttemptActive() &&
+            tick > gapAnalyzer.getCurrentClickTick() + 6) {
+            for (auto const& routePoint : snapshots) {
+                if (routePoint.tick <= gapAnalyzer.getCurrentClickTick() + 6)
+                    continue;
+                float rx = position.x - routePoint.x;
+                float ry = position.y - routePoint.y;
+                float routePositionError = std::sqrt(rx * rx + ry * ry);
+                float routeVelocityError =
+                    std::fabs(player->m_yVelocity - routePoint.yVelocity);
+                float routeRotationError =
+                    std::fabs(player->getRotation() - routePoint.rotation);
+                if (routePositionError <= 2.0f &&
+                    routeVelocityError <= 5.0f &&
+                    routeRotationError <= 5.0f) {
+                    gapAnalyzer.markRouteRecovered();
+                    break;
+                }
+            }
+        }
+
         float dx = position.x - expected.x;
         float dy = position.y - expected.y;
 

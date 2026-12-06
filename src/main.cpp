@@ -380,7 +380,10 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         if (!getPlayerProjectionRect(currentRect))
             return;
 
-        m_fields->hitboxHistory.push_back(currentRect);
+        // Keep samples in object-layer coordinates. The camera moves the
+        // player on screen, so storing PlayLayer/screen coordinates makes
+        // the history collapse into a vertical stack.
+        m_fields->hitboxHistory.push_back(m_player1->getObjectRect());
 
         if (
             m_fields->hitboxHistory.size() >
@@ -505,13 +508,32 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
 
         // Draw the historical player hitbox trail.
-        m_fields->projection.drawHitboxTrail(
-            m_fields->hitboxHistory
-        );
+        std::vector<CCRect> trailInPlayLayer;
+        trailInPlayLayer.reserve(m_fields->hitboxHistory.size());
+        for (auto const& objectRect : m_fields->hitboxHistory) {
+            CCPoint corners[4] = {
+                objectPointToPlayLayer(ccp(objectRect.getMinX(), objectRect.getMinY())),
+                objectPointToPlayLayer(ccp(objectRect.getMinX(), objectRect.getMaxY())),
+                objectPointToPlayLayer(ccp(objectRect.getMaxX(), objectRect.getMaxY())),
+                objectPointToPlayLayer(ccp(objectRect.getMaxX(), objectRect.getMinY()))
+            };
+            float minX = corners[0].x, maxX = corners[0].x;
+            float minY = corners[0].y, maxY = corners[0].y;
+            for (int i = 1; i < 4; ++i) {
+                minX = std::min(minX, corners[i].x);
+                maxX = std::max(maxX, corners[i].x);
+                minY = std::min(minY, corners[i].y);
+                maxY = std::max(maxY, corners[i].y);
+            }
+            trailInPlayLayer.emplace_back(
+                minX, minY, maxX - minX, maxY - minY
+            );
+        }
+        m_fields->projection.drawHitboxTrail(trailInPlayLayer);
 
         // Draw individual lethal shapes.
         auto dangerPolygons =
-            m_fields->scanner.getDangerPolygons(12.f);
+            m_fields->scanner.getDangerPolygons(2.f);
 
         for (auto const& polygon : dangerPolygons) {
             std::vector<CCPoint> converted;

@@ -117,9 +117,13 @@ GapResult GapAnalyzer::classify(
     if (!sample.survived)
         return GapResult::Lethal;
 
-    if (sample.completed || sample.returnedToRoute)
+    // Survival alone is not enough: a shifted click is green only after
+    // the replay demonstrably rejoins the recorded baseline route.
+    if (sample.returnedToRoute)
         return GapResult::Safe;
 
+    // A completed but divergent run is not proven safe for the baseline
+    // route. Keep it unverified rather than painting it green.
     return GapResult::Unverified;
 }
 

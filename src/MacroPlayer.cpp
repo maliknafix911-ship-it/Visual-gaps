@@ -27,9 +27,14 @@ bool MacroPlayer::load(std::string const& filename) {
     MacroData loaded;
     std::string line;
 
-    if (!std::getline(file, line) || line != "VGAPSM1")
+    if (!std::getline(file, line))
         return false;
 
+    const bool version2 = line == "VGAPSM2";
+    if (!version2 && line != "VGAPSM1")
+        return false;
+
+    loaded.version = version2 ? 2 : 1;
     bool foundLevel = false;
 
     while (std::getline(file, line)) {
@@ -57,9 +62,26 @@ bool MacroPlayer::load(std::string const& filename) {
             if (!(stream >> snapshot.tick
                         >> snapshot.x
                         >> snapshot.y
-                        >> snapshot.yVelocity
-                        >> snapshot.rotation
-                        >> snapshot.isDead)) {
+                        >> snapshot.yVelocity)) {
+                return false;
+            }
+
+            if (version2) {
+                if (!(stream >> snapshot.xVelocity
+                            >> snapshot.rotation
+                            >> snapshot.hitboxX
+                            >> snapshot.hitboxY
+                            >> snapshot.hitboxWidth
+                            >> snapshot.hitboxHeight
+                            >> snapshot.mode
+                            >> snapshot.upsideDown
+                            >> snapshot.mini
+                            >> snapshot.onGround
+                            >> snapshot.isDead)) {
+                    return false;
+                }
+            }
+            else if (!(stream >> snapshot.rotation >> snapshot.isDead)) {
                 return false;
             }
             loaded.snapshots.push_back(snapshot);

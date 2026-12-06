@@ -3,7 +3,6 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 bool Projection::init(CCNode* parent) {
     if (!parent) return false;
@@ -31,8 +30,6 @@ void Projection::clear() {
     clearRegions();
 }
 
-// Player and trail move every frame; the expensive region geometry is
-// refreshed on a slower cadence by PlayLayer.
 void Projection::clearFrame() {
     if (m_trailNode) m_trailNode->clear();
     if (m_playerNode) m_playerNode->clear();
@@ -62,101 +59,27 @@ void Projection::drawLethal(CCRect const& rect) {
     drawRect(m_hazardNode, rect, ccc4f(1.f, 0.02f, 0.04f, 0.22f), ccc4f(1.f, 0.15f, 0.15f, 0.62f));
 }
 
-
 void Projection::drawLethalPolygons(
     std::vector<std::vector<CCPoint>> const& polygons
 ) {
     if (!m_hazardNode || polygons.empty()) return;
 
-    float minX = std::numeric_limits<float>::max();
-    float minY = std::numeric_limits<float>::max();
-    float maxX = std::numeric_limits<float>::lowest();
-    float maxY = std::numeric_limits<float>::lowest();
-    bool hasPoints = false;
+    // Draw the expanded collision envelopes as vector polygons. The previous
+    // implementation rasterized them into a capped 2.5-unit occupancy grid,
+    // which introduced visible scanline/block edges and discarded geometric
+    // precision. Keeping the source polygons avoids that resolution ceiling.
+    const ccColor4F fill = ccc4f(1.f, 0.02f, 0.04f, 0.16f);
+    const ccColor4F edge = ccc4f(1.f, 0.16f, 0.18f, 0.38f);
 
     for (auto const& polygon : polygons) {
         if (polygon.size() < 3) continue;
-        for (auto const& point : polygon) {
-            minX = std::min(minX, point.x);
-            minY = std::min(minY, point.y);
-            maxX = std::max(maxX, point.x);
-            maxY = std::max(maxY, point.y);
-            hasPoints = true;
-        }
-    }
-    if (!hasPoints || maxX <= minX || maxY <= minY) return;
-
-    // Rasterize all forbidden polygons into one mask. Overlapping hazard
-    // envelopes are therefore rendered as one continuous lethal region
-    // rather than repeatedly alpha-blending on top of each other.
-    constexpr float cellSize = 2.5f;
-    const int columns = std::max(1, std::min(1024,
-        static_cast<int>(std::ceil((maxX - minX) / cellSize))));
-    const int rows = std::max(1, std::min(512,
-        static_cast<int>(std::ceil((maxY - minY) / cellSize))));
-    const float sx = (maxX - minX) / columns;
-    const float sy = (maxY - minY) / rows;
-    if (sx <= 0.f || sy <= 0.f) return;
-
-    std::vector<unsigned char> occupied(
-        static_cast<std::size_t>(columns) * rows, 0);
-
-    for (auto const& polygon : polygons) {
-        if (polygon.size() < 3) continue;
-        float pMinX = polygon.front().x, pMaxX = pMinX;
-        float pMinY = polygon.front().y, pMaxY = pMinY;
-        for (auto const& point : polygon) {
-            pMinX = std::min(pMinX, point.x);
-            pMaxX = std::max(pMaxX, point.x);
-            pMinY = std::min(pMinY, point.y);
-            pMaxY = std::max(pMaxY, point.y);
-        }
-        int x0 = std::max(0, std::min(columns - 1,
-            static_cast<int>((pMinX - minX) / sx)));
-        int x1 = std::max(0, std::min(columns - 1,
-            static_cast<int>((pMaxX - minX) / sx)));
-        int y0 = std::max(0, std::min(rows - 1,
-            static_cast<int>((pMinY - minY) / sy)));
-        int y1 = std::max(0, std::min(rows - 1,
-            static_cast<int>((pMaxY - minY) / sy)));
-
-        for (int y = y0; y <= y1; ++y) {
-            const float py = minY + (y + 0.5f) * sy;
-            for (int x = x0; x <= x1; ++x) {
-                const float px = minX + (x + 0.5f) * sx;
-                bool inside = false;
-                for (std::size_t i = 0, j = polygon.size() - 1;
-                     i < polygon.size(); j = i++) {
-                    auto const& a = polygon[i];
-                    auto const& b = polygon[j];
-                    const bool crosses = ((a.y > py) != (b.y > py)) &&
-                        (px < (b.x - a.x) * (py - a.y) /
-                         ((b.y - a.y) == 0.f ? 0.000001f : (b.y - a.y)) + a.x);
-                    if (crosses) inside = !inside;
-                }
-                if (inside)
-                    occupied[static_cast<std::size_t>(y) * columns + x] = 1;
-            }
-        }
-    }
-
-    const ccColor4F lethalFill = ccc4f(1.f, 0.02f, 0.04f, 0.26f);
-    const ccColor4F noBorder = ccc4f(0.f, 0.f, 0.f, 0.f);
-    for (int y = 0; y < rows; ++y) {
-        int x = 0;
-        while (x < columns) {
-            while (x < columns &&
-                !occupied[static_cast<std::size_t>(y) * columns + x]) ++x;
-            const int start = x;
-            while (x < columns &&
-                occupied[static_cast<std::size_t>(y) * columns + x]) ++x;
-            if (x > start) {
-                drawRect(m_hazardNode,
-                    CCRect(minX + start * sx, minY + y * sy,
-                        (x - start) * sx, sy + 0.25f),
-                    lethalFill, noBorder);
-            }
-        }
+        m_hazardNode->drawPolygon(
+            const_cast<CCPoint*>(polygon.data()),
+            static_cast<unsigned int>(polygon.size()),
+            fill,
+            0.f,
+            edge
+        );
     }
 }
 
@@ -171,81 +94,31 @@ void Projection::drawSafe(CCRect const& rect) {
         ccp(rect.getMaxX(), rect.getMinY())
     };
 
-    // Reachability is a continuous area, not a set of individually outlined
-    // boxes. Fill each sampled hitbox without drawing grid-like borders.
     m_safeNode->drawPolygon(
-        points,
-        4,
-        // Keep overlapping reachable samples translucent. A high per-sample
-        // alpha makes the overlap accumulate into an opaque cyan-looking blob.
-        ccc4f(0.02f, 1.f, 0.08f, 0.035f),
-        0.f,
-        ccc4f(0.f, 0.f, 0.f, 0.f)
+        points, 4, ccc4f(0.02f, 1.f, 0.08f, 0.035f),
+        0.f, ccc4f(0.f, 0.f, 0.f, 0.f)
     );
 }
 
 void Projection::drawLethalPolygon(std::vector<CCPoint> const& points) {
-    drawPolygon(m_hazardNode, points, ccc4f(1.f, 0.02f, 0.04f, 0.22f), ccc4f(1.f, 0.15f, 0.15f, 0.62f));
+    drawPolygon(m_hazardNode, points, ccc4f(1.f, 0.02f, 0.04f, 0.16f), ccc4f(1.f, 0.15f, 0.15f, 0.45f));
 }
 
 void Projection::drawSafeSamples(std::vector<CCRect> const& samples) {
     if (!m_safeNode || samples.empty()) return;
 
-    float minX = samples.front().getMinX();
-    float minY = samples.front().getMinY();
-    float maxX = samples.front().getMaxX();
-    float maxY = samples.front().getMaxY();
+    // This remains a legacy diagnostic path for recorded traces. The main
+    // geometry-first hazard projection no longer depends on this raster path.
     for (auto const& r : samples) {
-        minX = std::min(minX, r.getMinX());
-        minY = std::min(minY, r.getMinY());
-        maxX = std::max(maxX, r.getMaxX());
-        maxY = std::max(maxY, r.getMaxY());
-    }
-
-    // Rasterize the union of surviving hitboxes, then merge each scanline
-    // into spans. This removes the bright overlapping block appearance
-    // without inventing a convex hull across unreachable gaps.
-    float cell = 3.0f;
-    const int columns = std::max(1, std::min(1024,
-        static_cast<int>(std::ceil((maxX - minX) / cell))));
-    const int rows = std::max(1, std::min(512,
-        static_cast<int>(std::ceil((maxY - minY) / cell))));
-    const float sx = (maxX - minX) / columns;
-    const float sy = (maxY - minY) / rows;
-    if (sx <= 0.f || sy <= 0.f) return;
-
-    std::vector<unsigned char> occupied(
-        static_cast<std::size_t>(columns) * rows, 0);
-    for (auto const& r : samples) {
-        int x0 = std::max(0, std::min(columns - 1,
-            static_cast<int>((r.getMinX() - minX) / sx)));
-        int x1 = std::max(0, std::min(columns - 1,
-            static_cast<int>(std::ceil((r.getMaxX() - minX) / sx))));
-        int y0 = std::max(0, std::min(rows - 1,
-            static_cast<int>((r.getMinY() - minY) / sy)));
-        int y1 = std::max(0, std::min(rows - 1,
-            static_cast<int>(std::ceil((r.getMaxY() - minY) / sy))));
-        for (int y = y0; y <= y1; ++y)
-            for (int x = x0; x <= x1; ++x)
-                occupied[static_cast<std::size_t>(y) * columns + x] = 1;
-    }
-
-    for (int y = 0; y < rows; ++y) {
-        int x = 0;
-        while (x < columns) {
-            while (x < columns &&
-                !occupied[static_cast<std::size_t>(y) * columns + x]) ++x;
-            const int start = x;
-            while (x < columns &&
-                occupied[static_cast<std::size_t>(y) * columns + x]) ++x;
-            if (x > start) {
-                CCRect span(minX + start * sx, minY + y * sy,
-                    (x - start) * sx, sy + 0.5f);
-                drawRect(m_safeNode, span,
-                    ccc4f(0.10f, 0.95f, 0.22f, 0.24f),
-                    ccc4f(0.f, 0.f, 0.f, 0.f));
-            }
-        }
+        if (r.size.width <= 0.f || r.size.height <= 0.f) continue;
+        CCPoint points[4] = {
+            ccp(r.getMinX(), r.getMinY()), ccp(r.getMinX(), r.getMaxY()),
+            ccp(r.getMaxX(), r.getMaxY()), ccp(r.getMaxX(), r.getMinY())
+        };
+        m_safeNode->drawPolygon(
+            points, 4, ccc4f(0.10f, 0.95f, 0.22f, 0.035f),
+            0.f, ccc4f(0.f, 0.f, 0.f, 0.f)
+        );
     }
 }
 
@@ -266,28 +139,24 @@ void Projection::drawPlayer(CCRect const& rect) {
 void Projection::drawLethalSamples(std::vector<CCRect> const& samples) {
     if (!m_hazardNode || samples.empty()) return;
 
-    // Merge the failed replay hitboxes into one occupancy union, matching the
-    // safe-region renderer. This avoids the separate glowing-block appearance.
-    std::vector<std::vector<CCPoint>> polygons;
-    polygons.reserve(samples.size());
     for (auto const& rect : samples) {
         if (rect.size.width <= 0.f || rect.size.height <= 0.f) continue;
-        polygons.push_back({
+        CCPoint points[4] = {
             ccp(rect.getMinX(), rect.getMinY()),
             ccp(rect.getMaxX(), rect.getMinY()),
             ccp(rect.getMaxX(), rect.getMaxY()),
             ccp(rect.getMinX(), rect.getMaxY())
-        });
+        };
+        m_hazardNode->drawPolygon(
+            points, 4, ccc4f(1.f, 0.02f, 0.04f, 0.025f),
+            0.f, ccc4f(0.f, 0.f, 0.f, 0.f)
+        );
     }
-    drawLethalPolygons(polygons);
 }
 
 void Projection::drawHitboxTrail(std::vector<CCRect> const& history) {
     if (!m_trailNode || history.empty()) return;
 
-    // Draw the actual historical hitbox path as a continuous ribbon rather
-    // than stacking translucent rectangles. Dense samples are interpolated
-    // between recorded positions to keep the curve visually smooth.
     auto centerOf = [](CCRect const& r) {
         return ccp(r.getMidX(), r.getMidY());
     };
@@ -308,19 +177,16 @@ void Projection::drawHitboxTrail(std::vector<CCRect> const& history) {
             static_cast<float>(i) / static_cast<float>(history.size() - 1);
         float alpha = 0.06f + 0.26f * progress;
         float radius = std::max(2.f,
-            std::min(rect.size.width, rect.size.height) * 0.46f);
+            std::min(rect.size.width, rect.size.height) * 0.24f);
 
         for (int step = 0; step <= steps; ++step) {
             float t = static_cast<float>(step) / steps;
             CCPoint p = ccp(a.x + dx * t, a.y + dy * t);
-            m_trailNode->drawDot(
-                p,
-                radius,
-                ccc4f(0.02f, 0.48f, 1.f, alpha)
-            );
+            m_trailNode->drawDot(p, radius, ccc4f(0.02f, 0.48f, 1.f, alpha));
         }
     }
 }
+
 void Projection::drawLethalRegions(std::vector<CCRect> const& regions) {
     for (auto const& rect : regions) drawLethal(rect);
 }

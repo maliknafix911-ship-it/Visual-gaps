@@ -548,9 +548,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         bool trackedPlayer = player == m_player1;
         bool trackedAttempt =
             trackedPlayer && getGapAnalyzer().isAttemptActive();
-        bool wasRecording =
-            trackedPlayer && getMacroRecorder().isRecording();
-
         PlayLayer::destroyPlayer(player, object);
 
         if (trackedAttempt) {

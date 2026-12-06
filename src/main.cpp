@@ -29,6 +29,9 @@ static bool g_autoSweepPending = false;
 static std::vector<size_t> g_autoSweepClicks;
 static size_t g_autoSweepClickCursor = 0;
 static int g_autoSweepOffset = -3;
+static size_t g_currentTimingInputIndex = static_cast<size_t>(-1);
+static uint64_t g_currentBaselineInputTick = 0;
+static int g_currentTimingOffset = 0;
 // Test a wider bounded timing window on both sides of each recorded press.
 // The zero-offset baseline is omitted because the recording itself is the reference.
 static constexpr int AUTO_SWEEP_MAX_OFFSET = 12;
@@ -465,6 +468,9 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         size_t clickIndex = g_autoSweepClicks[g_autoSweepClickCursor];
         int offset = g_autoSweepOffset;
+        g_currentTimingInputIndex = clickIndex;
+        g_currentBaselineInputTick = player.getData().inputs[clickIndex].tick;
+        g_currentTimingOffset = offset;
         player.startPerturbed(clickIndex, offset);
         if (!player.isPlaying()) {
             g_autoSweepActive = false;
@@ -579,6 +585,9 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             FLAlertLayer::create("Visual Gaps", "The recording contains no player press events.", "OK")->show();
             return;
         }
+        g_currentTimingInputIndex = clickIndex;
+        g_currentBaselineInputTick = player.getData().inputs[clickIndex].tick;
+        g_currentTimingOffset = offset;
         player.startPerturbed(clickIndex, offset);
         resetMacroTick();
         this->resetLevel();
@@ -622,7 +631,11 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             auto& analyzer = getGapAnalyzer();
 
             analyzer.cancelAttempt();
-            analyzer.beginAttempt();
+            analyzer.beginAttempt(
+                g_currentTimingInputIndex,
+                g_currentBaselineInputTick,
+                g_currentTimingOffset
+            );
         }
     }
 

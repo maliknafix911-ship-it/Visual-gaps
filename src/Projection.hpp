@@ -21,6 +21,7 @@ public:
     void drawLethalPolygon(std::vector<CCPoint> const& points);
     void drawSafePolygon(std::vector<CCPoint> const& points);
     void drawSafeSamples(std::vector<CCRect> const& samples);
+    void drawLethalSamples(std::vector<CCRect> const& samples);
 
     void drawHitboxTrail(std::vector<CCRect> const& history);
 

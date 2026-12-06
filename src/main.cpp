@@ -533,7 +533,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         // Draw individual lethal shapes.
         auto dangerPolygons =
-            m_fields->scanner.getDangerPolygons(2.f);
+            m_fields->scanner.getDangerPolygons(0.75f);
 
         for (auto const& polygon : dangerPolygons) {
             std::vector<CCPoint> converted;

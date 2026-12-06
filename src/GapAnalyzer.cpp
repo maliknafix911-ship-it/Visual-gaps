@@ -20,6 +20,7 @@ void GapAnalyzer::beginAttempt() {
     m_currentAttempt = GapSample{};
     m_attemptActive = true;
     m_hasClick = false;
+    m_routeRecovered = false;
 }
 
 void GapAnalyzer::cancelAttempt() {
@@ -73,6 +74,10 @@ GapResult GapAnalyzer::finishAttempt(
 
 bool GapAnalyzer::isAttemptActive() const {
     return m_attemptActive;
+}
+
+bool GapAnalyzer::hasClick() const {
+    return m_hasClick;
 }
 
 uint64_t GapAnalyzer::getCurrentClickTick() const {

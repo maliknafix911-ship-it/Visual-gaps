@@ -16,7 +16,7 @@ void GapAnalyzer::clear() {
     m_routeRecovered = false;
 }
 
-void GapAnalyzer::beginAttempt() {
+void GapAnalyzer::beginAttempt(\n    std::size_t inputIndex, uint64_t baselineTick, int timingOffset\n) {
     m_currentAttempt = GapSample{};
     m_attemptActive = true;
     m_hasClick = false;
@@ -191,6 +191,6 @@ bool GapAnalyzer::getTestedTickRange(
     return found;
 }
 
-std::size_t GapAnalyzer::getSampleCount() const {
+std::vector<InputFrameWindow> GapAnalyzer::getFrameWindows(\n    std::size_t inputIndex\n) const {\n    std::vector<GapSample> ordered;\n    for (auto const& sample : m_samples) {\n        if (sample.inputIndex == inputIndex && sample.tested && sample.hasClick)\n            ordered.push_back(sample);\n    }\n    std::stable_sort(ordered.begin(), ordered.end(),\n        [](GapSample const& a, GapSample const& b) {\n            return a.timingOffset < b.timingOffset;\n        });\n\n    std::vector<InputFrameWindow> windows;\n    for (auto const& sample : ordered) {\n        const GapResult result = classify(sample);\n        if (!windows.empty() && windows.back().result == result &&\n            sample.timingOffset <= windows.back().lastOffset + 1) {\n            windows.back().lastOffset = std::max(\n                windows.back().lastOffset, sample.timingOffset\n            );\n            ++windows.back().testedSamples;\n        } else {\n            windows.push_back({sample.timingOffset, sample.timingOffset, result, 1});\n        }\n    }\n    return windows;\n}\n\nstd::size_t GapAnalyzer::getSampleCount() const {
     return m_samples.size();
 }

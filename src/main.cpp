@@ -352,6 +352,7 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
                         pos.x,
                         pos.y
                     );
+                    g_simulationTrace.beginLeg(getMacroTick(), pos);
                 }
 
                 GJBaseGameLayer::handleButton(
@@ -371,6 +372,9 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         );
 
         if (dt > 0.f) {
+            if (playbackWasActive && m_player1)
+                g_simulationTrace.capture(getMacroTick(), m_player1);
+
             if (recording || playbackWasActive)
                 advanceMacroTick(isHalfTick ? 1 : 2);
 

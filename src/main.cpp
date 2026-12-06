@@ -9,6 +9,7 @@
 #include "Projection.hpp"
 #include "CollisionScanner.hpp"
 #include "PhysicsState.hpp"
+#include "ReachabilityEngine.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -239,6 +240,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
     struct Fields {
         Projection projection;
         CollisionScanner scanner;
+        ReachabilityEngine reachability;
         std::vector<CCRect> hitboxHistory;
         VisualGapsPlayerState player1State;
         VisualGapsPlayerState player2State;
@@ -268,6 +270,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         PlayLayer::resetLevel();
 
         m_fields->scanner.clear();
+        m_fields->reachability.clear();
         m_fields->hitboxHistory.clear();
         m_fields->projection.clear();
 
@@ -434,6 +437,37 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             VisualGapsPlayerState::capture(m_player2);
 
         updateHitboxHistory();
+
+        // Short-horizon branching estimate; lethal-overlapping branches are rejected.
+        m_fields->reachability.project(
+            m_fields->player1State,
+            playerObjectRect,
+            m_fields->scanner,
+            1.f / 60.f,
+            12
+        );
+
+        // Draw each reachable hitbox separately; never fill a convex hull.
+        for (auto const& sample : m_fields->reachability.getSamples()) {
+            CCRect const& r = sample.hitbox;
+            CCPoint corners[4] = {
+                objectPointToPlayLayer(ccp(r.getMinX(), r.getMinY())),
+                objectPointToPlayLayer(ccp(r.getMinX(), r.getMaxY())),
+                objectPointToPlayLayer(ccp(r.getMaxX(), r.getMaxY())),
+                objectPointToPlayLayer(ccp(r.getMaxX(), r.getMinY()))
+            };
+            float minX = corners[0].x, maxX = corners[0].x;
+            float minY = corners[0].y, maxY = corners[0].y;
+            for (int i = 1; i < 4; ++i) {
+                minX = std::min(minX, corners[i].x);
+                maxX = std::max(maxX, corners[i].x);
+                minY = std::min(minY, corners[i].y);
+                maxY = std::max(maxY, corners[i].y);
+            }
+            m_fields->projection.drawSafe(
+                CCRect(minX, minY, maxX - minX, maxY - minY)
+            );
+        }
 
         // Draw the historical player hitbox trail.
         m_fields->projection.drawHitboxTrail(

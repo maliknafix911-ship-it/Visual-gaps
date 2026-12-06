@@ -107,6 +107,11 @@ void MacroPlayer::startPerturbed(size_t inputIndex, int tickOffset) {
         inputIndex < m_data.inputs.size() && tickOffset != 0;
 }
 
+void MacroPlayer::restart() {
+    m_nextInput = 0;
+    m_playing = !m_data.inputs.empty();
+}
+
 void MacroPlayer::stop() {
     m_playing = false;
     m_nextInput = 0;

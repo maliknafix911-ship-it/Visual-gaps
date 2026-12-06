@@ -341,6 +341,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             item->setPosition(ccp(x, 48.f));
             controls->addChild(item);
         };
+        addControl("AUTO", winSize.width - 270.f, menu_selector(VisualGapsPlayLayer::onVGAuto));
         addControl("NEXT", winSize.width - 225.f, menu_selector(VisualGapsPlayLayer::onVGNextClick));
         addControl("REC", winSize.width - 180.f, menu_selector(VisualGapsPlayLayer::onVGRecord));
         addControl("PLAY", winSize.width - 135.f, menu_selector(VisualGapsPlayLayer::onVGPlay));
@@ -348,6 +349,91 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         addControl("+1F", winSize.width - 45.f, menu_selector(VisualGapsPlayLayer::onVGLater));
         this->addChild(controls, 1000);
         return true;
+    }
+
+    void beginNextAutoSweep() {
+        if (!g_autoSweepActive)
+            return;
+
+        if (g_autoSweepClickCursor >= g_autoSweepClicks.size()) {
+            g_autoSweepActive = false;
+            g_autoSweepPending = false;
+            getMacroPlayer().stop();
+            FLAlertLayer::create("Visual Gaps",
+                "Automatic timing sweep finished. The tested safe and lethal samples are now displayed.",
+                "OK")->show();
+            return;
+        }
+
+        auto& player = getMacroPlayer();
+        if (!player.load(LAST_MACRO_FILE)) {
+            g_autoSweepActive = false;
+            g_autoSweepPending = false;
+            FLAlertLayer::create("Visual Gaps", "Could not reload the saved recording.", "OK")->show();
+            return;
+        }
+
+        size_t clickIndex = g_autoSweepClicks[g_autoSweepClickCursor];
+        int offset = g_autoSweepOffset;
+        player.startPerturbed(clickIndex, offset);
+        if (!player.isPlaying()) {
+            g_autoSweepActive = false;
+            g_autoSweepPending = false;
+            FLAlertLayer::create("Visual Gaps", "Could not start the automatic replay test.", "OK")->show();
+            return;
+        }
+
+        // Advance the sweep cursor before this replay starts.
+        if (g_autoSweepOffset == -1)
+            g_autoSweepOffset = 1;
+        else if (g_autoSweepOffset < AUTO_SWEEP_MAX_OFFSET)
+            ++g_autoSweepOffset;
+        else {
+            g_autoSweepOffset = -AUTO_SWEEP_MAX_OFFSET;
+            ++g_autoSweepClickCursor;
+        }
+
+        g_autoSweepPending = false;
+        resetMacroTick();
+        this->resetLevel();
+    }
+
+    void onVGAuto(CCObject*) {
+        if (g_autoSweepActive) {
+            g_autoSweepActive = false;
+            g_autoSweepPending = false;
+            getMacroPlayer().stop();
+            getGapAnalyzer().cancelAttempt();
+            FLAlertLayer::create("Visual Gaps", "Automatic analysis stopped.", "OK")->show();
+            return;
+        }
+
+        if (getMacroRecorder().isRecording())
+            saveLastMacro();
+
+        auto& player = getMacroPlayer();
+        if (!player.load(LAST_MACRO_FILE)) {
+            FLAlertLayer::create("Visual Gaps", "Record a run first using REC.", "OK")->show();
+            return;
+        }
+
+        g_autoSweepClicks.clear();
+        auto const& inputs = player.getData().inputs;
+        for (size_t i = 0; i < inputs.size(); ++i)
+            if (inputs[i].pressed)
+                g_autoSweepClicks.push_back(i);
+
+        if (g_autoSweepClicks.empty()) {
+            FLAlertLayer::create("Visual Gaps", "The recording contains no clicks to test.", "OK")->show();
+            return;
+        }
+
+        getGapAnalyzer().clear();
+        g_autoSweepClickCursor = 0;
+        g_autoSweepOffset = -AUTO_SWEEP_MAX_OFFSET;
+        g_autoSweepActive = true;
+        g_autoSweepPending = true;
+        beginNextAutoSweep();
     }
 
     void onVGRecord(CCObject*) {
@@ -573,6 +659,11 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
+
+        if (g_autoSweepActive && g_autoSweepPending) {
+            beginNextAutoSweep();
+            return;
+        }
 
         if (!m_objectLayer || !m_player1)
             return;

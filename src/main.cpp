@@ -426,7 +426,14 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             return;
         }
 
-        // Capture both active player states for the upcoming multi-mode,\n        // mini-size and dual-mode reachability simulator.\n        m_fields->player1State =\n            VisualGapsPlayerState::capture(m_player1);\n        m_fields->player2State =\n            VisualGapsPlayerState::capture(m_player2);\n\n        updateHitboxHistory();
+        // Capture both active player states for the upcoming multi-mode,
+        // mini-size and dual-mode reachability simulator.
+        m_fields->player1State =
+            VisualGapsPlayerState::capture(m_player1);
+        m_fields->player2State =
+            VisualGapsPlayerState::capture(m_player2);
+
+        updateHitboxHistory();
 
         // Draw the historical player hitbox trail.
         m_fields->projection.drawHitboxTrail(

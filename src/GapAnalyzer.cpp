@@ -20,6 +20,9 @@ void GapAnalyzer::beginAttempt(
     std::size_t inputIndex, uint64_t baselineTick, int timingOffset
 ) {
     m_currentAttempt = GapSample{};
+    m_currentAttempt.inputIndex = inputIndex;
+    m_currentAttempt.baselineTick = baselineTick;
+    m_currentAttempt.timingOffset = timingOffset;
     m_attemptActive = true;
     m_hasClick = false;
     m_routeRecovered = false;

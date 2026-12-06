@@ -27,11 +27,21 @@ bool Projection::init(CCNode* parent) {
 }
 
 void Projection::clear() {
-    if (m_safeNode) m_safeNode->clear();
-    if (m_hazardNode) m_hazardNode->clear();
+    clearFrame();
+    clearRegions();
+}
+
+// Player and trail move every frame; the expensive region geometry is
+// refreshed on a slower cadence by PlayLayer.
+void Projection::clearFrame() {
     if (m_trailNode) m_trailNode->clear();
     if (m_playerNode) m_playerNode->clear();
     if (m_outlineNode) m_outlineNode->clear();
+}
+
+void Projection::clearRegions() {
+    if (m_safeNode) m_safeNode->clear();
+    if (m_hazardNode) m_hazardNode->clear();
 }
 
 void Projection::drawRect(CCDrawNode* node, CCRect const& rect, ccColor4F fill, ccColor4F border) {

@@ -618,57 +618,58 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         updateHitboxHistory();
 
-        // Short-horizon branching estimate; lethal-overlapping branches are rejected.
-        m_fields->reachability.project(
-            m_fields->player1State,
-            playerObjectRect,
-            m_fields->scanner,
-            1.f / 60.f,
-            12
-        );
-
-        // Convert all surviving sample hitboxes, then draw their geometric
-        // union as merged scanline spans instead of overlapping cyan blocks.
-        std::vector<CCRect> reachableRects;
-        auto collectReachableSamples = [this, &reachableRects](std::vector<ReachableSample> const& samples) {
-            for (auto const& sample : samples) {
-                CCRect const& r = sample.hitbox;
-                CCPoint corners[4] = {
-                    objectPointToPlayLayer(ccp(r.getMinX(), r.getMinY())),
-                    objectPointToPlayLayer(ccp(r.getMinX(), r.getMaxY())),
-                    objectPointToPlayLayer(ccp(r.getMaxX(), r.getMaxY())),
-                    objectPointToPlayLayer(ccp(r.getMaxX(), r.getMinY()))
-                };
-                float minX = corners[0].x, maxX = corners[0].x;
-                float minY = corners[0].y, maxY = corners[0].y;
-                for (int i = 1; i < 4; ++i) {
-                    minX = std::min(minX, corners[i].x);
-                    maxX = std::max(maxX, corners[i].x);
-                    minY = std::min(minY, corners[i].y);
-                    maxY = std::max(maxY, corners[i].y);
-                }
-                reachableRects.emplace_back(minX, minY, maxX - minX, maxY - minY);
+        // Build green/red projection regions only from completed real-game
+        // replay experiments. The kinematic branch estimate is intentionally
+        // not painted as "safe": it is not authoritative GD physics.
+        std::vector<CCRect> replaySafeRects;
+        std::vector<CCRect> replayLethalRects;
+        auto addReplaySample = [this, &playerObjectRect](
+            GapSample const& sample, std::vector<CCRect>& output
+        ) {
+            const float halfW = playerObjectRect.size.width * 0.5f;
+            const float halfH = playerObjectRect.size.height * 0.5f;
+            CCRect objectRect(
+                sample.x - halfW, sample.y - halfH,
+                halfW * 2.f, halfH * 2.f
+            );
+            CCPoint corners[4] = {
+                objectPointToPlayLayer(ccp(objectRect.getMinX(), objectRect.getMinY())),
+                objectPointToPlayLayer(ccp(objectRect.getMinX(), objectRect.getMaxY())),
+                objectPointToPlayLayer(ccp(objectRect.getMaxX(), objectRect.getMaxY())),
+                objectPointToPlayLayer(ccp(objectRect.getMaxX(), objectRect.getMinY()))
+            };
+            float minX = corners[0].x, maxX = corners[0].x;
+            float minY = corners[0].y, maxY = corners[0].y;
+            for (int i = 1; i < 4; ++i) {
+                minX = std::min(minX, corners[i].x);
+                maxX = std::max(maxX, corners[i].x);
+                minY = std::min(minY, corners[i].y);
+                maxY = std::max(maxY, corners[i].y);
             }
+            output.emplace_back(minX, minY, maxX - minX, maxY - minY);
         };
-        collectReachableSamples(m_fields->reachability.getSamples());
+        for (auto const& sample : getGapAnalyzer().getSafeSamples())
+            addReplaySample(sample, replaySafeRects);
+        for (auto const& sample : getGapAnalyzer().getLethalSamples())
+            addReplaySample(sample, replayLethalRects);
 
-        // Project the second player independently when dual mode is active.
-        // This visualizes its own survivable branches; combined dual-state
-        // validation still needs a synchronized two-player simulation.
+        m_fields->projection.drawSafeSamples(replaySafeRects);
+        m_fields->projection.drawLethalSamples(replayLethalRects);
+
+        // Keep the approximate engine running for diagnostics, but never
+        // display its unverified branches as survivable green territory.
+        m_fields->reachability.project(
+            m_fields->player1State, playerObjectRect, m_fields->scanner,
+            1.f / 60.f, 12
+        );
         if (m_player2 && !m_player2->m_isDead) {
             m_fields->reachability2.project(
-                m_fields->player2State,
-                m_player2->getObjectRect(),
-                m_fields->scanner,
-                1.f / 60.f,
-                12
+                m_fields->player2State, m_player2->getObjectRect(),
+                m_fields->scanner, 1.f / 60.f, 12
             );
-            collectReachableSamples(m_fields->reachability2.getSamples());
         } else {
             m_fields->reachability2.clear();
         }
-
-        m_fields->projection.drawSafeSamples(reachableRects);
 
         // Draw the historical player hitbox trail.
         std::vector<CCRect> trailInPlayLayer;

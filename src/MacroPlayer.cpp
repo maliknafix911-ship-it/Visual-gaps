@@ -1,9 +1,9 @@
-
 #include "MacroPlayer.hpp"
 
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -44,23 +44,16 @@ bool MacroPlayer::load(std::string const& filename) {
                         >> std::quoted(loaded.levelName))) {
                 return false;
             }
-
             foundLevel = true;
         }
         else if (type == 'I') {
             MacroInput input;
-
-            if (!(stream >> input.tick
-                        >> input.button
-                        >> input.pressed)) {
+            if (!(stream >> input.tick >> input.button >> input.pressed))
                 return false;
-            }
-
             loaded.inputs.push_back(input);
         }
         else if (type == 'S') {
             MacroSnapshot snapshot;
-
             if (!(stream >> snapshot.tick
                         >> snapshot.x
                         >> snapshot.y
@@ -69,7 +62,6 @@ bool MacroPlayer::load(std::string const& filename) {
                         >> snapshot.isDead)) {
                 return false;
             }
-
             loaded.snapshots.push_back(snapshot);
         }
     }
@@ -86,72 +78,135 @@ bool MacroPlayer::load(std::string const& filename) {
     );
 
     m_data = std::move(loaded);
+    rebuildSchedule();
     m_nextInput = 0;
     m_playing = false;
-
     return true;
+}
+
+void MacroPlayer::rebuildSchedule() {
+    m_scheduledInputs = m_data.inputs;
+
+    auto shiftTick = [this](uint64_t tick) -> uint64_t {
+        if (m_tickOffset < 0) {
+            // Widen before negating so INT_MIN is safe.
+            uint64_t advance = static_cast<uint64_t>(
+                -static_cast<int64_t>(m_tickOffset)
+            );
+            return tick > advance ? tick - advance : 0;
+        }
+
+        uint64_t delay = static_cast<uint64_t>(m_tickOffset);
+        if (tick > std::numeric_limits<uint64_t>::max() - delay)
+            return std::numeric_limits<uint64_t>::max();
+        return tick + delay;
+    };
+
+    if (m_perturbInputIndex < m_scheduledInputs.size()) {
+        m_scheduledInputs[m_perturbInputIndex].tick =
+            shiftTick(m_scheduledInputs[m_perturbInputIndex].tick);
+    }
+    if (m_perturbReleaseIndex < m_scheduledInputs.size()) {
+        m_scheduledInputs[m_perturbReleaseIndex].tick =
+            shiftTick(m_scheduledInputs[m_perturbReleaseIndex].tick);
+    }
+
+    // A delayed event must never hold up later events from the original
+    // recording. Sort the complete adjusted schedule, preserving tie order.
+    std::stable_sort(
+        m_scheduledInputs.begin(),
+        m_scheduledInputs.end(),
+        [](MacroInput const& a, MacroInput const& b) {
+            return a.tick < b.tick;
+        }
+    );
 }
 
 void MacroPlayer::start() {
     m_perturbInputIndex = static_cast<size_t>(-1);
+    m_perturbReleaseIndex = static_cast<size_t>(-1);
     m_tickOffset = 0;
+    rebuildSchedule();
     m_nextInput = 0;
-    m_playing = !m_data.inputs.empty();
+    m_playing = !m_scheduledInputs.empty();
 }
 
 void MacroPlayer::startPerturbed(size_t inputIndex, int tickOffset) {
-    m_nextInput = 0;
-    m_perturbInputIndex = inputIndex;
+    m_perturbInputIndex = static_cast<size_t>(-1);
+    m_perturbReleaseIndex = static_cast<size_t>(-1);
     m_tickOffset = tickOffset;
-    m_playing = !m_data.inputs.empty() &&
-        inputIndex < m_data.inputs.size() && tickOffset != 0;
+
+    if (inputIndex < m_data.inputs.size() && tickOffset != 0) {
+        size_t pressIndex = inputIndex;
+
+        // If the caller selected a release, locate its matching press.
+        if (!m_data.inputs[pressIndex].pressed) {
+            for (size_t i = pressIndex; i > 0; --i) {
+                auto const& candidate = m_data.inputs[i - 1];
+                if (candidate.button == m_data.inputs[pressIndex].button &&
+                    candidate.pressed) {
+                    pressIndex = i - 1;
+                    break;
+                }
+            }
+        }
+
+        if (m_data.inputs[pressIndex].pressed) {
+            m_perturbInputIndex = pressIndex;
+
+            // Move the matching release by the same amount so the hold
+            // duration is preserved rather than stretching the button hold.
+            for (size_t i = pressIndex + 1; i < m_data.inputs.size(); ++i) {
+                auto const& candidate = m_data.inputs[i];
+                if (candidate.button == m_data.inputs[pressIndex].button &&
+                    !candidate.pressed) {
+                    m_perturbReleaseIndex = i;
+                    break;
+                }
+            }
+        }
+    }
+
+    rebuildSchedule();
+    m_nextInput = 0;
+    m_playing = !m_scheduledInputs.empty() &&
+        m_perturbInputIndex < m_data.inputs.size();
 }
 
 void MacroPlayer::restart() {
     m_nextInput = 0;
-    m_playing = !m_data.inputs.empty();
+    m_playing = !m_scheduledInputs.empty();
 }
 
 void MacroPlayer::stop() {
     m_playing = false;
     m_nextInput = 0;
     m_perturbInputIndex = static_cast<size_t>(-1);
+    m_perturbReleaseIndex = static_cast<size_t>(-1);
     m_tickOffset = 0;
+    m_scheduledInputs.clear();
 }
 
 bool MacroPlayer::isPlaying() const {
     return m_playing;
 }
 
-std::vector<MacroInput> MacroPlayer::consumeInputsAtTick(
-    uint64_t tick
-) {
+std::vector<MacroInput> MacroPlayer::consumeInputsAtTick(uint64_t tick) {
     std::vector<MacroInput> result;
 
     if (!m_playing)
         return result;
 
-    while (m_nextInput < m_data.inputs.size()) {
-        auto const& input = m_data.inputs[m_nextInput];
-
-        uint64_t scheduledTick = input.tick;
-        if (m_nextInput == m_perturbInputIndex) {
-            if (m_tickOffset < 0) {
-                const uint64_t advance = static_cast<uint64_t>(-m_tickOffset);
-                scheduledTick = scheduledTick > advance ? scheduledTick - advance : 0;
-            } else {
-                scheduledTick += static_cast<uint64_t>(m_tickOffset);
-            }
-        }
-
-        if (scheduledTick > tick)
+    while (m_nextInput < m_scheduledInputs.size()) {
+        auto const& input = m_scheduledInputs[m_nextInput];
+        if (input.tick > tick)
             break;
 
         result.push_back(input);
         ++m_nextInput;
     }
 
-    if (m_nextInput >= m_data.inputs.size())
+    if (m_nextInput >= m_scheduledInputs.size())
         m_playing = false;
 
     return result;
@@ -164,3 +219,4 @@ MacroData const& MacroPlayer::getData() const {
 size_t MacroPlayer::getConsumedInputCount() const {
     return m_nextInput;
 }
+

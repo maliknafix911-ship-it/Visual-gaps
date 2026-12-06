@@ -832,19 +832,16 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         auto dangerPolygons =
             m_fields->scanner.getDangerPolygons(playerCollisionMargin);
 
+        std::vector<std::vector<CCPoint>> convertedDangerPolygons;
+        convertedDangerPolygons.reserve(dangerPolygons.size());
         for (auto const& polygon : dangerPolygons) {
             std::vector<CCPoint> converted;
-
             converted.reserve(polygon.size());
-
-            for (auto const& point : polygon) {
-                converted.push_back(
-                    objectPointToPlayLayer(point)
-                );
-            }
-
-            m_fields->projection.drawLethalPolygon(converted);
+            for (auto const& point : polygon)
+                converted.push_back(objectPointToPlayLayer(point));
+            convertedDangerPolygons.push_back(std::move(converted));
         }
+        m_fields->projection.drawLethalPolygons(convertedDangerPolygons);
 
         // Draw the fixed player box and outline.
         drawPlayerProjection();

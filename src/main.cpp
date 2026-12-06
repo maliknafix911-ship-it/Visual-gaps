@@ -8,6 +8,7 @@
 #include "GapAnalyzer.hpp"
 #include "Projection.hpp"
 #include "CollisionScanner.hpp"
+#include "PhysicsState.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -239,6 +240,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         Projection projection;
         CollisionScanner scanner;
         std::vector<CCRect> hitboxHistory;
+        VisualGapsPlayerState player1State;
+        VisualGapsPlayerState player2State;
     };
 
     static constexpr std::size_t MAX_TRAIL_SAMPLES = 30;
@@ -423,7 +426,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             return;
         }
 
-        updateHitboxHistory();
+        // Capture both active player states for the upcoming multi-mode,\n        // mini-size and dual-mode reachability simulator.\n        m_fields->player1State =\n            VisualGapsPlayerState::capture(m_player1);\n        m_fields->player2State =\n            VisualGapsPlayerState::capture(m_player2);\n\n        updateHitboxHistory();
 
         // Draw the historical player hitbox trail.
         m_fields->projection.drawHitboxTrail(

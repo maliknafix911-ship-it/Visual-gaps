@@ -202,7 +202,7 @@ void ReachabilityEngine::project(
                 m_samples.push_back({box, step});
             }
         }
-        if (next.size() > 450) next.resize(450);
+        if (next.size() > 120) next.resize(120);
         frontier = std::move(next);
     }
 }

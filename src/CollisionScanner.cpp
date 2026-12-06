@@ -17,20 +17,20 @@ bool overlaps(CCRect const& a, CCRect const& b) {
         a.getMinY() < b.getMaxY() && a.getMaxY() > b.getMinY();
 }
 
-std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, float padding) {
+std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, CCSize padding) {
     // Radius hazards (notably saws) use Geometry Dash's circle-collision path.
     // Use the live world-space centre and the object's scaled collision radius.
     if (object.usesCircle && object.collisionRadius > 0.f) {
-        constexpr int segments = 32;
-        const float radius = object.collisionRadius + padding;
+        constexpr int segments = 48;
+        const float radius = object.collisionRadius;
         std::vector<CCPoint> points;
         points.reserve(segments);
         for (int i = 0; i < segments; ++i) {
             const float angle = (6.28318530718f *
                 static_cast<float>(i)) / static_cast<float>(segments);
             points.push_back(ccp(
-                object.circleCenter.x + std::cos(angle) * radius,
-                object.circleCenter.y + std::sin(angle) * radius
+                object.circleCenter.x + std::cos(angle) * (radius + std::fabs(std::cos(angle)) * padding.width + std::fabs(std::sin(angle)) * padding.height),
+                object.circleCenter.y + std::sin(angle) * (radius + std::fabs(std::cos(angle)) * padding.width + std::fabs(std::sin(angle)) * padding.height)
             ));
         }
         return points;
@@ -69,8 +69,10 @@ std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, float paddin
                 orientation * dy / length,
                 -orientation * dx / length
             );
-            lines[i] = {ccp(a.x + normal.x * padding,
-                            a.y + normal.y * padding), ccp(dx, dy)};
+            const float support = std::fabs(normal.x) * padding.width +
+                                  std::fabs(normal.y) * padding.height;
+            lines[i] = {ccp(a.x + normal.x * support,
+                            a.y + normal.y * support), ccp(dx, dy)};
         }
 
         std::vector<CCPoint> points;
@@ -96,7 +98,10 @@ std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, float paddin
         return points;
     }
 
-    CCRect rect = paddedRect(object.rect, padding);
+    CCRect rect(object.rect.getMinX() - padding.width,
+                object.rect.getMinY() - padding.height,
+                object.rect.size.width + padding.width * 2.f,
+                object.rect.size.height + padding.height * 2.f);
     return {
         ccp(rect.getMinX(), rect.getMinY()),
         ccp(rect.getMinX(), rect.getMaxY()),
@@ -177,7 +182,7 @@ std::vector<CCRect> CollisionScanner::getDangerRegions(float padding) const {
 }
 
 std::vector<std::vector<CCPoint>>
-CollisionScanner::getDangerPolygons(float padding) const {
+CollisionScanner::getDangerPolygons(CCSize padding) const {
     std::vector<std::vector<CCPoint>> result;
     for (auto const& object : m_objects) {
         if (!object.isLethal) continue;

@@ -16,9 +16,25 @@ bool overlaps(CCRect const& a, CCRect const& b) {
         a.getMinY() < b.getMaxY() && a.getMaxY() > b.getMinY();
 }
 
+bool circleOverlapsRect(CCPoint center, float radius, CCRect const& rect) {
+    const float closestX = std::max(rect.getMinX(), std::min(center.x, rect.getMaxX()));
+    const float closestY = std::max(rect.getMinY(), std::min(center.y, rect.getMaxY()));
+    const float dx = center.x - closestX, dy = center.y - closestY;
+    return dx * dx + dy * dy <= radius * radius;
+}
+
 bool hitsHazard(CCRect const& box, CollisionScanner const& scanner) {
-    for (auto const& object : scanner.getObjects())
-        if (object.isLethal && overlaps(box, object.rect)) return true;
+    for (auto const& object : scanner.getObjects()) {
+        if (!object.isLethal) continue;
+        if (object.usesCircle) {
+            // Match the game's radius-hazard centre test, conservatively
+            // expanding by half the player's width.
+            const float radius = object.collisionRadius + box.size.width * 0.5f;
+            if (circleOverlapsRect(object.circleCenter, radius, box)) return true;
+        } else if (overlaps(box, object.rect)) {
+            return true;
+        }
+    }
     return false;
 }
 
@@ -43,11 +59,8 @@ std::vector<ReachableSample> const& ReachabilityEngine::getSamples() const {
 }
 
 void ReachabilityEngine::project(
-    VisualGapsPlayerState const& player,
-    CCRect const& playerHitbox,
-    CollisionScanner const& scanner,
-    float dt,
-    unsigned int steps
+    VisualGapsPlayerState const& player, CCRect const& playerHitbox,
+    CollisionScanner const& scanner, float dt, unsigned int steps
 ) {
     m_samples.clear();
     if (!player.valid || player.dead || dt <= 0.f || steps == 0 ||
@@ -59,21 +72,14 @@ void ReachabilityEngine::project(
     Branch initial;
     initial.x = player.position.x;
     initial.y = player.position.y;
-    // In normal auto-scrolling modes getCurrentXVelocity() can be zero;
-    // m_playerSpeed is the actual forward speed exposed by PlayerObject.
     float forwardSpeed = std::fabs(player.horizontalVelocity);
-    if (player.platformer) {
-        forwardSpeed = std::fabs(player.platformerHorizontalVelocity);
-    } else if (forwardSpeed < 1.f) {
+    if (player.platformer) forwardSpeed = std::fabs(player.platformerHorizontalVelocity);
+    else if (forwardSpeed < 1.f)
         forwardSpeed = std::fabs(player.playerSpeed * player.speedMultiplier);
-    }
-    if (forwardSpeed < 1.f)
-        forwardSpeed = 250.f; // conservative fallback for standard gameplay
+    if (forwardSpeed < 1.f) forwardSpeed = 250.f;
 
     float direction = player.goingLeft ? -1.f : 1.f;
-    initial.vx = player.platformer
-        ? player.platformerHorizontalVelocity
-        : direction * forwardSpeed;
+    initial.vx = player.platformer ? player.platformerHorizontalVelocity : direction * forwardSpeed;
     initial.vy = player.verticalVelocity;
     initial.upsideDown = player.upsideDown;
     initial.grounded = player.onGround;
@@ -89,14 +95,12 @@ void ReachabilityEngine::project(
         std::vector<Branch> next;
         std::unordered_set<std::uint64_t> seen;
         next.reserve(frontier.size() * 2);
-
         for (auto const& current : frontier) {
             for (int input = 0; input < 2; ++input) {
                 Branch b = current;
                 const bool pressed = input != 0;
                 const bool pressEdge = pressed && !b.inputWasDown;
                 const float gSign = b.upsideDown ? 1.f : -1.f;
-
                 switch (player.mode) {
                     case VisualGapsMode::Wave:
                         b.vy = (pressed ? 1.f : -1.f) * std::max(1.f, std::fabs(b.vx));
@@ -137,17 +141,13 @@ void ReachabilityEngine::project(
                         b.vy += gSign * gravity * dt;
                         break;
                 }
-
                 b.inputWasDown = pressed;
-                // Auto modes advance horizontally even when the player's
-                // instantaneous input velocity field reports zero.
                 b.x += b.vx * dt;
                 b.y += b.vy * dt;
                 if (b.x > maxX || b.x < initial.x - 16.f) continue;
 
                 CCRect box(b.x - halfW, b.y - halfH, halfW * 2.f, halfH * 2.f);
                 if (hitsHazard(box, scanner)) continue;
-
                 if (!seen.insert(stateKey(b, quantum)).second) continue;
                 next.push_back(b);
                 m_samples.push_back({box, step});

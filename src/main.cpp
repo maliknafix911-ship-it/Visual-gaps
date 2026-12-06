@@ -241,6 +241,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         Projection projection;
         CollisionScanner scanner;
         ReachabilityEngine reachability;
+        ReachabilityEngine reachability2;
         std::vector<CCRect> hitboxHistory;
         VisualGapsPlayerState player1State;
         VisualGapsPlayerState player2State;
@@ -271,6 +272,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         m_fields->scanner.clear();
         m_fields->reachability.clear();
+        m_fields->reachability2.clear();
         m_fields->hitboxHistory.clear();
         m_fields->projection.clear();
 
@@ -406,11 +408,25 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         CCRect playerObjectRect =
             m_player1->getObjectRect();
 
+        float scanMinX = playerObjectRect.getMinX();
+        float scanMinY = playerObjectRect.getMinY();
+        float scanMaxX = playerObjectRect.getMaxX();
+        float scanMaxY = playerObjectRect.getMaxY();
+
+        // In dual mode include the second player's region in the scan window.
+        if (m_player2 && !m_player2->m_isDead) {
+            CCRect secondRect = m_player2->getObjectRect();
+            scanMinX = std::min(scanMinX, secondRect.getMinX());
+            scanMinY = std::min(scanMinY, secondRect.getMinY());
+            scanMaxX = std::max(scanMaxX, secondRect.getMaxX());
+            scanMaxY = std::max(scanMaxY, secondRect.getMaxY());
+        }
+
         CCRect scanArea(
-            playerObjectRect.getMinX() - 200.f,
-            playerObjectRect.getMinY() - 400.f,
-            1400.f,
-            800.f
+            scanMinX - 200.f,
+            scanMinY - 400.f,
+            (scanMaxX - scanMinX) + 1400.f,
+            (scanMaxY - scanMinY) + 800.f
         );
 
         m_fields->scanner.scan(this, scanArea);
@@ -448,25 +464,44 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         );
 
         // Draw each reachable hitbox separately; never fill a convex hull.
-        for (auto const& sample : m_fields->reachability.getSamples()) {
-            CCRect const& r = sample.hitbox;
-            CCPoint corners[4] = {
-                objectPointToPlayLayer(ccp(r.getMinX(), r.getMinY())),
-                objectPointToPlayLayer(ccp(r.getMinX(), r.getMaxY())),
-                objectPointToPlayLayer(ccp(r.getMaxX(), r.getMaxY())),
-                objectPointToPlayLayer(ccp(r.getMaxX(), r.getMinY()))
-            };
-            float minX = corners[0].x, maxX = corners[0].x;
-            float minY = corners[0].y, maxY = corners[0].y;
-            for (int i = 1; i < 4; ++i) {
-                minX = std::min(minX, corners[i].x);
-                maxX = std::max(maxX, corners[i].x);
-                minY = std::min(minY, corners[i].y);
-                maxY = std::max(maxY, corners[i].y);
+        auto drawReachableSamples = [this](std::vector<ReachableSample> const& samples) {
+            for (auto const& sample : samples) {
+                CCRect const& r = sample.hitbox;
+                CCPoint corners[4] = {
+                    objectPointToPlayLayer(ccp(r.getMinX(), r.getMinY())),
+                    objectPointToPlayLayer(ccp(r.getMinX(), r.getMaxY())),
+                    objectPointToPlayLayer(ccp(r.getMaxX(), r.getMaxY())),
+                    objectPointToPlayLayer(ccp(r.getMaxX(), r.getMinY()))
+                };
+                float minX = corners[0].x, maxX = corners[0].x;
+                float minY = corners[0].y, maxY = corners[0].y;
+                for (int i = 1; i < 4; ++i) {
+                    minX = std::min(minX, corners[i].x);
+                    maxX = std::max(maxX, corners[i].x);
+                    minY = std::min(minY, corners[i].y);
+                    maxY = std::max(maxY, corners[i].y);
+                }
+                m_fields->projection.drawSafe(
+                    CCRect(minX, minY, maxX - minX, maxY - minY)
+                );
             }
-            m_fields->projection.drawSafe(
-                CCRect(minX, minY, maxX - minX, maxY - minY)
+        };
+        drawReachableSamples(m_fields->reachability.getSamples());
+
+        // Project the second player independently when dual mode is active.
+        // This visualizes its own survivable branches; combined dual-state
+        // validation still needs a synchronized two-player simulation.
+        if (m_player2 && !m_player2->m_isDead) {
+            m_fields->reachability2.project(
+                m_fields->player2State,
+                m_player2->getObjectRect(),
+                m_fields->scanner,
+                1.f / 60.f,
+                12
             );
+            drawReachableSamples(m_fields->reachability2.getSamples());
+        } else {
+            m_fields->reachability2.clear();
         }
 
         // Draw the historical player hitbox trail.

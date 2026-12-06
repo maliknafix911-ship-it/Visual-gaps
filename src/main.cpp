@@ -828,10 +828,10 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         // Use the live rect so mini mode and other hitbox size changes are
         // reflected automatically. This is intentionally conservative for
         // circular and irregular hazards.
-        const float playerCollisionMargin = std::max(
-            playerObjectRect.size.width,
-            playerObjectRect.size.height
-        ) * 0.5f + 1.0f;
+        const CCSize playerCollisionMargin(
+            playerObjectRect.size.width * 0.5f + 1.0f,
+            playerObjectRect.size.height * 0.5f + 1.0f
+        );
         auto dangerPolygons =
             m_fields->scanner.getDangerPolygons(playerCollisionMargin);
 

@@ -417,9 +417,11 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
+        bool trackedPlayer = player == m_player1;
         bool trackedAttempt =
-            player == m_player1 &&
-            getGapAnalyzer().isAttemptActive();
+            trackedPlayer && getGapAnalyzer().isAttemptActive();
+        bool wasRecording =
+            trackedPlayer && getMacroRecorder().isRecording();
 
         PlayLayer::destroyPlayer(player, object);
 
@@ -427,7 +429,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             getMacroPlayer().stop();
             finishPlaybackAttempt(false, false);
         }
-        if (player == m_player1 && getMacroRecorder().isRecording()) saveLastMacro();
+        if (wasRecording)
+            saveLastMacro();
     }
 
     void levelComplete() {

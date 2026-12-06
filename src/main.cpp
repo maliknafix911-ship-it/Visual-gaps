@@ -822,12 +822,9 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
         m_fields->projection.drawHitboxTrail(trailInPlayLayer);
 
-        // Draw the lethal collision envelope, not just the sprite outline.
-        // Expand each hazard by half the live player's hitbox so the red area
-        // marks where the player's body would begin to overlap that hazard.
-        // Use the live rect so mini mode and other hitbox size changes are
-        // reflected automatically. This is intentionally conservative for
-        // circular and irregular hazards.
+        // Red is the forbidden player-centre region: each hazard is expanded
+        // by the player's full live hitbox via a Minkowski sum. Any player
+        // centre inside red would cause its hitbox to overlap a lethal hazard.
         const CCSize playerCollisionMargin(
             playerObjectRect.size.width * 0.5f + 1.0f,
             playerObjectRect.size.height * 0.5f + 1.0f

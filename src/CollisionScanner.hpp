@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <Geode/Geode.hpp>
@@ -11,6 +10,9 @@ struct ScannedObject {
     int objectID = 0;
     CCRect rect;
     std::vector<CCPoint> collisionPolygon;
+    CCPoint circleCenter = CCPointZero;
+    float collisionRadius = 0.f;
+    bool usesCircle = false;
     bool usesOrientedBox = false;
     bool isLethal = false;
 };
@@ -43,5 +45,4 @@ public:
 
 private:
     std::vector<ScannedObject> m_objects;
-
 };

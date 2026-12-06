@@ -42,5 +42,4 @@ public:
 private:
     std::vector<ScannedObject> m_objects;
 
-    bool isHazardID(int objectID) const;
 };

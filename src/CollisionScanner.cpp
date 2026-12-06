@@ -26,7 +26,7 @@ std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, float paddin
         std::vector<CCPoint> points;
         points.reserve(segments);
         for (int i = 0; i < segments; ++i) {
-            const float angle = (2.f * static_cast<float>(M_PI) *
+            const float angle = (6.28318530718f *
                 static_cast<float>(i)) / static_cast<float>(segments);
             points.push_back(ccp(
                 object.circleCenter.x + std::cos(angle) * radius,

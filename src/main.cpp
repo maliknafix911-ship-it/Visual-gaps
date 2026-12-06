@@ -303,7 +303,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         if (restartMacro) {
             resetMacroTick();
-            player.start();
+            player.restart();
             resetVerification();
 
             auto& analyzer = getGapAnalyzer();

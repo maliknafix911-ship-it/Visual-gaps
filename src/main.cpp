@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -681,12 +682,29 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         CCRect playerObjectRect =
             m_player1->getObjectRect();
 
-        float scanMinX = playerObjectRect.getMinX();
-        float scanMinY = playerObjectRect.getMinY();
-        float scanMaxX = playerObjectRect.getMaxX();
-        float scanMaxY = playerObjectRect.getMaxY();
+        // Scan the actual visible playfield in object-layer coordinates,
+        // then extend the scan ahead of the camera. A player-centred scan can
+        // miss visible hazards during camera offsets, dual mode and vertical
+        // sections.
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        CCPoint viewport[4] = {
+            ccp(0.f, 0.f), ccp(0.f, winSize.height),
+            ccp(winSize.width, winSize.height), ccp(winSize.width, 0.f)
+        };
+        float scanMinX = std::numeric_limits<float>::max();
+        float scanMinY = std::numeric_limits<float>::max();
+        float scanMaxX = std::numeric_limits<float>::lowest();
+        float scanMaxY = std::numeric_limits<float>::lowest();
+        for (auto const& corner : viewport) {
+            CCPoint world = this->convertToWorldSpace(corner);
+            CCPoint objectPoint = m_objectLayer->convertToNodeSpace(world);
+            scanMinX = std::min(scanMinX, objectPoint.x);
+            scanMinY = std::min(scanMinY, objectPoint.y);
+            scanMaxX = std::max(scanMaxX, objectPoint.x);
+            scanMaxY = std::max(scanMaxY, objectPoint.y);
+        }
 
-        // In dual mode include the second player's region in the scan window.
+        // Include both players even if one is temporarily outside the view.
         if (m_player2 && !m_player2->m_isDead) {
             CCRect secondRect = m_player2->getObjectRect();
             scanMinX = std::min(scanMinX, secondRect.getMinX());
@@ -696,10 +714,10 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
 
         CCRect scanArea(
-            scanMinX - 200.f,
-            scanMinY - 400.f,
-            (scanMaxX - scanMinX) + 1400.f,
-            (scanMaxY - scanMinY) + 800.f
+            scanMinX - 120.f,
+            scanMinY - 120.f,
+            (scanMaxX - scanMinX) + 920.f,
+            (scanMaxY - scanMinY) + 240.f
         );
 
         m_fields->scanner.scan(this, scanArea);

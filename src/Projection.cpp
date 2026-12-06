@@ -50,7 +50,25 @@ void Projection::drawLethal(CCRect const& rect) {
 }
 
 void Projection::drawSafe(CCRect const& rect) {
-    drawRect(m_safeNode, rect, ccc4f(0.05f, 1.f, 0.2f, 0.3f), ccc4f(0.15f, 1.f, 0.35f, 0.8f));
+    if (!m_safeNode || rect.size.width <= 0.f || rect.size.height <= 0.f)
+        return;
+
+    CCPoint points[4] = {
+        ccp(rect.getMinX(), rect.getMinY()),
+        ccp(rect.getMinX(), rect.getMaxY()),
+        ccp(rect.getMaxX(), rect.getMaxY()),
+        ccp(rect.getMaxX(), rect.getMinY())
+    };
+
+    // Reachability is a continuous area, not a set of individually outlined
+    // boxes. Fill each sampled hitbox without drawing grid-like borders.
+    m_safeNode->drawPolygon(
+        points,
+        4,
+        ccc4f(0.05f, 1.f, 0.2f, 0.16f),
+        0.f,
+        ccc4f(0.f, 0.f, 0.f, 0.f)
+    );
 }
 
 void Projection::drawLethalPolygon(std::vector<CCPoint> const& points) {

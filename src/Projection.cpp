@@ -1,6 +1,8 @@
 #include "Projection.hpp"
 
 #include <vector>
+#include <algorithm>
+#include <cmath>
 
 bool Projection::init(CCNode* parent) {
     if (!parent) return false;
@@ -46,7 +48,7 @@ void Projection::drawPolygon(CCDrawNode* node, std::vector<CCPoint> const& point
 }
 
 void Projection::drawLethal(CCRect const& rect) {
-    drawRect(m_hazardNode, rect, ccc4f(1.f, 0.02f, 0.04f, 0.35f), ccc4f(1.f, 0.15f, 0.15f, 0.75f));
+    drawRect(m_hazardNode, rect, ccc4f(1.f, 0.02f, 0.04f, 0.22f), ccc4f(1.f, 0.15f, 0.15f, 0.62f));
 }
 
 void Projection::drawSafe(CCRect const& rect) {
@@ -74,7 +76,68 @@ void Projection::drawSafe(CCRect const& rect) {
 }
 
 void Projection::drawLethalPolygon(std::vector<CCPoint> const& points) {
-    drawPolygon(m_hazardNode, points, ccc4f(1.f, 0.02f, 0.04f, 0.35f), ccc4f(1.f, 0.15f, 0.15f, 0.75f));
+    drawPolygon(m_hazardNode, points, ccc4f(1.f, 0.02f, 0.04f, 0.22f), ccc4f(1.f, 0.15f, 0.15f, 0.62f));
+}
+
+void Projection::drawSafeSamples(std::vector<CCRect> const& samples) {
+    if (!m_safeNode || samples.empty()) return;
+
+    float minX = samples.front().getMinX();
+    float minY = samples.front().getMinY();
+    float maxX = samples.front().getMaxX();
+    float maxY = samples.front().getMaxY();
+    for (auto const& r : samples) {
+        minX = std::min(minX, r.getMinX());
+        minY = std::min(minY, r.getMinY());
+        maxX = std::max(maxX, r.getMaxX());
+        maxY = std::max(maxY, r.getMaxY());
+    }
+
+    // Rasterize the union of surviving hitboxes, then merge each scanline
+    // into spans. This removes the bright overlapping block appearance
+    // without inventing a convex hull across unreachable gaps.
+    float cell = 3.f;
+    const int columns = std::max(1, std::min(512,
+        static_cast<int>(std::ceil((maxX - minX) / cell))));
+    const int rows = std::max(1, std::min(256,
+        static_cast<int>(std::ceil((maxY - minY) / cell))));
+    const float sx = (maxX - minX) / columns;
+    const float sy = (maxY - minY) / rows;
+    if (sx <= 0.f || sy <= 0.f) return;
+
+    std::vector<unsigned char> occupied(
+        static_cast<std::size_t>(columns) * rows, 0);
+    for (auto const& r : samples) {
+        int x0 = std::max(0, std::min(columns - 1,
+            static_cast<int>((r.getMinX() - minX) / sx)));
+        int x1 = std::max(0, std::min(columns - 1,
+            static_cast<int>(std::ceil((r.getMaxX() - minX) / sx))));
+        int y0 = std::max(0, std::min(rows - 1,
+            static_cast<int>((r.getMinY() - minY) / sy)));
+        int y1 = std::max(0, std::min(rows - 1,
+            static_cast<int>(std::ceil((r.getMaxY() - minY) / sy))));
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x)
+                occupied[static_cast<std::size_t>(y) * columns + x] = 1;
+    }
+
+    for (int y = 0; y < rows; ++y) {
+        int x = 0;
+        while (x < columns) {
+            while (x < columns &&
+                !occupied[static_cast<std::size_t>(y) * columns + x]) ++x;
+            const int start = x;
+            while (x < columns &&
+                occupied[static_cast<std::size_t>(y) * columns + x]) ++x;
+            if (x > start) {
+                CCRect span(minX + start * sx, minY + y * sy,
+                    (x - start) * sx, sy + 0.5f);
+                drawRect(m_safeNode, span,
+                    ccc4f(0.10f, 0.95f, 0.22f, 0.24f),
+                    ccc4f(0.f, 0.f, 0.f, 0.f));
+            }
+        }
+    }
 }
 
 void Projection::drawSafePolygon(std::vector<CCPoint> const& points) {

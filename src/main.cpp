@@ -21,6 +21,12 @@ using namespace geode::prelude;
 static bool g_macroInjecting = false;
 static constexpr char const* LAST_MACRO_FILE = "visual-gaps-last-run.vgaps";
 static size_t g_selectedClickOrdinal = 0;
+static bool g_autoSweepActive = false;
+static bool g_autoSweepPending = false;
+static std::vector<size_t> g_autoSweepClicks;
+static size_t g_autoSweepClickCursor = 0;
+static int g_autoSweepOffset = -3;
+static constexpr int AUTO_SWEEP_MAX_OFFSET = 3;
 static void saveLastMacro() {
     auto& recorder = getMacroRecorder();
     if (recorder.isRecording()) recorder.stop();
@@ -204,6 +210,8 @@ static void finishPlaybackAttempt(bool survived, bool completed) {
     GapResult result = analyzer.finishAttempt(survived, completed);
 
     showAttemptResult(result);
+    if (g_autoSweepActive)
+        g_autoSweepPending = true;
 }
 
 // ============================================================

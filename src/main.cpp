@@ -29,7 +29,9 @@ static bool g_autoSweepPending = false;
 static std::vector<size_t> g_autoSweepClicks;
 static size_t g_autoSweepClickCursor = 0;
 static int g_autoSweepOffset = -3;
-static constexpr int AUTO_SWEEP_MAX_OFFSET = 3;
+// Test a wider bounded timing window on both sides of each recorded press.
+// The zero-offset baseline is omitted because the recording itself is the reference.
+static constexpr int AUTO_SWEEP_MAX_OFFSET = 12;
 static void saveLastMacro() {
     auto& recorder = getMacroRecorder();
     if (recorder.isRecording()) recorder.stop();

@@ -250,3 +250,27 @@ size_t MacroPlayer::getConsumedInputCount() const {
     return m_nextInput;
 }
 
+uint64_t MacroPlayer::getPerturbedClickTick() const {
+    if (m_perturbInputIndex >= m_data.inputs.size())
+        return std::numeric_limits<uint64_t>::max();
+
+    const uint64_t original = m_data.inputs[m_perturbInputIndex].tick;
+    if (m_tickOffset < 0) {
+        const uint64_t advance = static_cast<uint64_t>(
+            -static_cast<int64_t>(m_tickOffset)
+        );
+        return original > advance ? original - advance : 0;
+    }
+
+    const uint64_t delay = static_cast<uint64_t>(m_tickOffset);
+    if (original > std::numeric_limits<uint64_t>::max() - delay)
+        return std::numeric_limits<uint64_t>::max();
+    return original + delay;
+}
+
+int MacroPlayer::getPerturbedClickButton() const {
+    if (m_perturbInputIndex >= m_data.inputs.size())
+        return -1;
+    return m_data.inputs[m_perturbInputIndex].button;
+}
+

@@ -10,6 +10,8 @@ class Projection {
 public:
     bool init(CCNode* parent);
     void clear();
+    void clearFrame();
+    void clearRegions();
 
     void drawLethal(CCRect const& rect);
     void drawSafe(CCRect const& rect);

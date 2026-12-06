@@ -69,8 +69,28 @@ void MacroRecorder::recordSnapshot(
     snapshot.tick = tick;
     snapshot.x = pos.x;
     snapshot.y = pos.y;
-    snapshot.yVelocity = player->m_yVelocity;
+    snapshot.yVelocity = static_cast<float>(player->m_yVelocity);
+    snapshot.xVelocity = static_cast<float>(player->getCurrentXVelocity());
     snapshot.rotation = player->getRotation();
+
+    auto hitbox = player->getObjectRect();
+    snapshot.hitboxX = hitbox.origin.x;
+    snapshot.hitboxY = hitbox.origin.y;
+    snapshot.hitboxWidth = hitbox.size.width;
+    snapshot.hitboxHeight = hitbox.size.height;
+
+    if (player->m_isShip) snapshot.mode = 1;
+    else if (player->m_isBall) snapshot.mode = 2;
+    else if (player->m_isBird) snapshot.mode = 3;
+    else if (player->m_isDart) snapshot.mode = 4;
+    else if (player->m_isRobot) snapshot.mode = 5;
+    else if (player->m_isSpider) snapshot.mode = 6;
+    else if (player->m_isSwing) snapshot.mode = 7;
+    else snapshot.mode = 0;
+
+    snapshot.upsideDown = player->m_isUpsideDown;
+    snapshot.mini = player->m_vehicleSize != 1.f;
+    snapshot.onGround = player->m_isOnGround;
     snapshot.isDead = player->m_isDead;
 
     m_data.snapshots.push_back(snapshot);
@@ -89,7 +109,7 @@ bool MacroRecorder::save(
     if (!file.is_open())
         return false;
 
-    file << "VGAPSM1\n";
+    file << "VGAPSM2\n";
 
     file << "L "
          << m_data.levelID << " "
@@ -114,7 +134,16 @@ bool MacroRecorder::save(
              << snapshot.x << " "
              << snapshot.y << " "
              << snapshot.yVelocity << " "
+             << snapshot.xVelocity << " "
              << snapshot.rotation << " "
+             << snapshot.hitboxX << " "
+             << snapshot.hitboxY << " "
+             << snapshot.hitboxWidth << " "
+             << snapshot.hitboxHeight << " "
+             << snapshot.mode << " "
+             << snapshot.upsideDown << " "
+             << snapshot.mini << " "
+             << snapshot.onGround << " "
              << snapshot.isDead << "\n";
     }
 

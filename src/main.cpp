@@ -383,9 +383,10 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         for (auto const& input : player.getData().inputs)
             if (input.pressed) ++count;
         if (count > 0) g_selectedClickOrdinal = (g_selectedClickOrdinal + 1) % count;
-        FLAlertLayer::create("Visual Gaps",
-            fmt::format("Selected click {} of {}", g_selectedClickOrdinal + 1, count).c_str(),
-            "OK")->show();
+        std::string selectionMessage =
+            "Selected click " + std::to_string(g_selectedClickOrdinal + 1) +
+            " of " + std::to_string(count);
+        FLAlertLayer::create("Visual Gaps", selectionMessage.c_str(), "OK")->show();
     }
     void onVGEarlier(CCObject*) { startVGTimingTest(-2); }
     void onVGLater(CCObject*) { startVGTimingTest(2); }

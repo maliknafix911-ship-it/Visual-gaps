@@ -18,97 +18,67 @@ bool overlaps(CCRect const& a, CCRect const& b) {
 }
 
 std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, CCSize padding) {
-    // Radius hazards (notably saws) use Geometry Dash's circle-collision path.
-    // Use the live world-space centre and the object's scaled collision radius.
+    // First obtain the hazard's real collision footprint.
+    std::vector<CCPoint> source;
     if (object.usesCircle && object.collisionRadius > 0.f) {
-        constexpr int segments = 48;
-        const float radius = object.collisionRadius;
-        std::vector<CCPoint> points;
-        points.reserve(segments);
+        constexpr int segments = 64;
+        source.reserve(segments);
         for (int i = 0; i < segments; ++i) {
-            const float angle = (6.28318530718f *
-                static_cast<float>(i)) / static_cast<float>(segments);
-            points.push_back(ccp(
-                object.circleCenter.x + std::cos(angle) * (radius + std::fabs(std::cos(angle)) * padding.width + std::fabs(std::sin(angle)) * padding.height),
-                object.circleCenter.y + std::sin(angle) * (radius + std::fabs(std::cos(angle)) * padding.width + std::fabs(std::sin(angle)) * padding.height)
+            const float angle = 6.28318530718f * static_cast<float>(i) /
+                                static_cast<float>(segments);
+            source.push_back(ccp(
+                object.circleCenter.x + std::cos(angle) * object.collisionRadius,
+                object.circleCenter.y + std::sin(angle) * object.collisionRadius
             ));
         }
-        return points;
-    }
-
-    // Prefer the game's oriented collision box for rotated hazards.
-    // Offset each edge along its true outward normal so the safety margin
-    // stays consistent around the whole box (radial corner expansion does not).
-    if (object.usesOrientedBox && object.collisionPolygon.size() == 4) {
-        auto const& source = object.collisionPolygon;
-        float twiceArea = 0.f;
-        for (std::size_t i = 0; i < source.size(); ++i) {
-            auto const& a = source[i];
-            auto const& b = source[(i + 1) % source.size()];
-            twiceArea += a.x * b.y - b.x * a.y;
-        }
-        const float orientation = twiceArea >= 0.f ? 1.f : -1.f;
-
-        struct OffsetLine {
-            CCPoint point;
-            CCPoint direction;
+    } else if (object.usesOrientedBox && object.collisionPolygon.size() == 4) {
+        source = object.collisionPolygon;
+    } else {
+        source = {
+            ccp(object.rect.getMinX(), object.rect.getMinY()),
+            ccp(object.rect.getMinX(), object.rect.getMaxY()),
+            ccp(object.rect.getMaxX(), object.rect.getMaxY()),
+            ccp(object.rect.getMaxX(), object.rect.getMinY())
         };
-        OffsetLine lines[4];
-
-        for (std::size_t i = 0; i < 4; ++i) {
-            const CCPoint a = source[i];
-            const CCPoint b = source[(i + 1) % 4];
-            const float dx = b.x - a.x;
-            const float dy = b.y - a.y;
-            const float length = std::sqrt(dx * dx + dy * dy);
-            if (length < 0.001f) return source;
-
-            // For CCW polygons the outward normal points right; reverse
-            // it for clockwise corner order.
-            const CCPoint normal = ccp(
-                orientation * dy / length,
-                -orientation * dx / length
-            );
-            const float support = std::fabs(normal.x) * padding.width +
-                                  std::fabs(normal.y) * padding.height;
-            lines[i] = {ccp(a.x + normal.x * support,
-                            a.y + normal.y * support), ccp(dx, dy)};
-        }
-
-        std::vector<CCPoint> points;
-        points.reserve(4);
-        for (std::size_t i = 0; i < 4; ++i) {
-            const auto& previous = lines[(i + 3) % 4];
-            const auto& current = lines[i];
-            const float cross = previous.direction.x * current.direction.y -
-                                previous.direction.y * current.direction.x;
-            if (std::fabs(cross) < 0.001f) {
-                points.push_back(lines[i].point);
-                continue;
-            }
-            const float qx = current.point.x - previous.point.x;
-            const float qy = current.point.y - previous.point.y;
-            const float t = (qx * current.direction.y -
-                             qy * current.direction.x) / cross;
-            points.push_back(ccp(
-                previous.point.x + t * previous.direction.x,
-                previous.point.y + t * previous.direction.y
-            ));
-        }
-        return points;
     }
 
-    CCRect rect(object.rect.getMinX() - padding.width,
-                object.rect.getMinY() - padding.height,
-                object.rect.size.width + padding.width * 2.f,
-                object.rect.size.height + padding.height * 2.f);
-    return {
-        ccp(rect.getMinX(), rect.getMinY()),
-        ccp(rect.getMinX(), rect.getMaxY()),
-        ccp(rect.getMaxX(), rect.getMaxY()),
-        ccp(rect.getMaxX(), rect.getMinY())
+    // Minkowski sum: every hazard point + every corner of the player's
+    // axis-aligned hitbox. The resulting polygon describes forbidden PLAYER
+    // CENTRE positions, not merely the original hazard's sprite/collision box.
+    std::vector<CCPoint> expanded;
+    expanded.reserve(source.size() * 4);
+    for (auto const& point : source) {
+        expanded.push_back(ccp(point.x - padding.width, point.y - padding.height));
+        expanded.push_back(ccp(point.x - padding.width, point.y + padding.height));
+        expanded.push_back(ccp(point.x + padding.width, point.y - padding.height));
+        expanded.push_back(ccp(point.x + padding.width, point.y + padding.height));
+    }
+
+    auto cross = [](CCPoint const& origin, CCPoint const& a, CCPoint const& b) {
+        return (a.x - origin.x) * (b.y - origin.y) -
+               (a.y - origin.y) * (b.x - origin.x);
     };
-}
+    std::sort(expanded.begin(), expanded.end(), [](CCPoint const& a, CCPoint const& b) {
+        return a.x < b.x || (a.x == b.x && a.y < b.y);
+    });
+
+    std::vector<CCPoint> hull;
+    hull.reserve(expanded.size() * 2);
+    for (auto const& point : expanded) {
+        while (hull.size() >= 2 &&
+               cross(hull[hull.size() - 2], hull.back(), point) <= 0.f)
+            hull.pop_back();
+        hull.push_back(point);
+    }
+    const std::size_t lowerSize = hull.size();
+    for (auto it = expanded.rbegin() + 1; it != expanded.rend(); ++it) {
+        while (hull.size() > lowerSize &&
+               cross(hull[hull.size() - 2], hull.back(), *it) <= 0.f)
+            hull.pop_back();
+        hull.push_back(*it);
+    }
+    if (hull.size() > 1) hull.pop_back();
+    return hull;
 }
 
 void CollisionScanner::scan(GJBaseGameLayer* layer, CCRect const& area) {

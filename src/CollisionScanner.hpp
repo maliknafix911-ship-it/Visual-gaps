@@ -10,6 +10,7 @@ using namespace geode::prelude;
 struct ScannedObject {
     int objectID = 0;
     CCRect rect;
+    std::vector<CCPoint> collisionPolygon;
     bool isLethal = false;
 };
 

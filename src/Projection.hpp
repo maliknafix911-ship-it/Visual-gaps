@@ -19,6 +19,7 @@ public:
     void drawSafeRegions(std::vector<CCRect> const& regions);
 
     void drawLethalPolygon(std::vector<CCPoint> const& points);
+    void drawLethalPolygons(std::vector<std::vector<CCPoint>> const& polygons);
     void drawSafePolygon(std::vector<CCPoint> const& points);
     void drawSafeSamples(std::vector<CCRect> const& samples);
     void drawLethalSamples(std::vector<CCRect> const& samples);

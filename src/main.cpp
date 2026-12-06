@@ -328,6 +328,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         std::vector<CCRect> hitboxHistory;
         VisualGapsPlayerState player1State;
         VisualGapsPlayerState player2State;
+        unsigned int regionRefreshCounter = 0;
     };
 
     static constexpr std::size_t MAX_TRAIL_SAMPLES = 30;
@@ -531,7 +532,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         m_fields->reachability.clear();
         m_fields->reachability2.clear();
         m_fields->hitboxHistory.clear();
-        m_fields->projection.clear();
+        m_fields->projection.clearFrame();
 
         if (restartMacro) {
             resetMacroTick();
@@ -745,9 +746,11 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         updateHitboxHistory();
 
-        // Build green/red projection regions only from completed real-game
-        // replay experiments. The kinematic branch estimate is intentionally
-        // not painted as "safe": it is not authoritative GD physics.
+        // Rebuild expensive safe/lethal geometry every third frame. The
+        // live player box and historical trail remain responsive every frame.
+        const bool refreshRegions = (++m_fields->regionRefreshCounter % 3u) == 0u;
+        if (refreshRegions) {
+            m_fields->projection.clearRegions();
         std::vector<CCRect> replaySafeRects;
         std::vector<CCRect> replayLethalRects;
         auto addReplaySample = [this, &playerObjectRect](
@@ -825,6 +828,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         appendReachable(m_fields->reachability);
         appendReachable(m_fields->reachability2);
         m_fields->projection.drawSafeSamples(experimentalSafeRects);
+
+        }
 
         // Draw the historical player hitbox trail.
         std::vector<CCRect> trailInPlayLayer;

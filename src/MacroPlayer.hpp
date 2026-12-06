@@ -14,6 +14,7 @@ public:
 
     void start();
     void startPerturbed(size_t inputIndex, int tickOffset);
+    void restart();
     void stop();
 
     bool isPlaying() const;

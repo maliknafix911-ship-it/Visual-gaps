@@ -93,13 +93,25 @@ bool MacroPlayer::load(std::string const& filename) {
 }
 
 void MacroPlayer::start() {
+    m_perturbInputIndex = static_cast<size_t>(-1);
+    m_tickOffset = 0;
     m_nextInput = 0;
     m_playing = !m_data.inputs.empty();
+}
+
+void MacroPlayer::startPerturbed(size_t inputIndex, int tickOffset) {
+    m_nextInput = 0;
+    m_perturbInputIndex = inputIndex;
+    m_tickOffset = tickOffset;
+    m_playing = !m_data.inputs.empty() &&
+        inputIndex < m_data.inputs.size() && tickOffset != 0;
 }
 
 void MacroPlayer::stop() {
     m_playing = false;
     m_nextInput = 0;
+    m_perturbInputIndex = static_cast<size_t>(-1);
+    m_tickOffset = 0;
 }
 
 bool MacroPlayer::isPlaying() const {
@@ -117,7 +129,17 @@ std::vector<MacroInput> MacroPlayer::consumeInputsAtTick(
     while (m_nextInput < m_data.inputs.size()) {
         auto const& input = m_data.inputs[m_nextInput];
 
-        if (input.tick > tick)
+        uint64_t scheduledTick = input.tick;
+        if (m_nextInput == m_perturbInputIndex) {
+            if (m_tickOffset < 0) {
+                const uint64_t advance = static_cast<uint64_t>(-m_tickOffset);
+                scheduledTick = scheduledTick > advance ? scheduledTick - advance : 0;
+            } else {
+                scheduledTick += static_cast<uint64_t>(m_tickOffset);
+            }
+        }
+
+        if (scheduledTick > tick)
             break;
 
         result.push_back(input);

@@ -27,7 +27,8 @@ struct GapSample {
 enum class GapResult {
     Unverified,
     Safe,
-    Lethal
+    Lethal,
+    Diverged
 };
 
 class GapAnalyzer {
@@ -64,6 +65,7 @@ public:
     std::vector<GapSample> getSafeSamples() const;
 
     std::vector<GapSample> getLethalSamples() const;
+    std::vector<GapSample> getUnsafeSamples() const;
 
     bool getTestedTickRange(
         uint64_t& firstTick,

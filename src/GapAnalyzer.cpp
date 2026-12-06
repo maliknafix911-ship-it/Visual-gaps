@@ -13,6 +13,7 @@ void GapAnalyzer::clear() {
     m_currentAttempt = GapSample{};
     m_attemptActive = false;
     m_hasClick = false;
+    m_routeRecovered = false;
 }
 
 void GapAnalyzer::beginAttempt() {
@@ -24,6 +25,7 @@ void GapAnalyzer::beginAttempt() {
 void GapAnalyzer::cancelAttempt() {
     m_attemptActive = false;
     m_hasClick = false;
+    m_routeRecovered = false;
     m_currentAttempt = GapSample{};
 }
 
@@ -56,7 +58,7 @@ GapResult GapAnalyzer::finishAttempt(
 
     // A completed run is a successful whole-level attempt.
     // Route-return analysis will be handled separately.
-    m_currentAttempt.returnedToRoute = false;
+    m_currentAttempt.returnedToRoute = m_routeRecovered;
 
     GapResult result = classify(m_currentAttempt);
 
@@ -71,6 +73,15 @@ GapResult GapAnalyzer::finishAttempt(
 
 bool GapAnalyzer::isAttemptActive() const {
     return m_attemptActive;
+}
+
+uint64_t GapAnalyzer::getCurrentClickTick() const {
+    return m_currentAttempt.clickTick;
+}
+
+void GapAnalyzer::markRouteRecovered() {
+    if (m_attemptActive && m_hasClick)
+        m_routeRecovered = true;
 }
 
 void GapAnalyzer::addSample(

@@ -96,8 +96,14 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
         if (gapAnalyzer.isAttemptActive() &&
             tick > gapAnalyzer.getCurrentClickTick() + 6) {
             bool matchedForwardSample = false;
+            // Keep recovery matching local to the next portion of the
+            // baseline route. Searching the entire remaining level can
+            // mistake a later repeated position for an immediate rejoin.
+            size_t routeSearchEnd = std::min(
+                snapshots.size(), g_routeRecoveryIndex + 24
+            );
             for (size_t routeIndex = g_routeRecoveryIndex;
-                 routeIndex < snapshots.size(); ++routeIndex) {
+                 routeIndex < routeSearchEnd; ++routeIndex) {
                 auto const& routePoint = snapshots[routeIndex];
                 if (routePoint.tick <= gapAnalyzer.getCurrentClickTick() + 6 ||
                     routePoint.tick <= g_lastRouteRecoveryTick)

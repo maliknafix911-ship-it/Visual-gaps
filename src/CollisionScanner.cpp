@@ -28,61 +28,38 @@ std::vector<CCPoint> makeHazardPolygon(
     ScannedObject const& object,
     float padding
 ) {
-    CCRect rect = paddedRect(object.rect, padding);
+    // Prefer the game's oriented collision box. It preserves rotation and
+    // actual object bounds instead of guessing a triangle/circle from IDs.
+    if (object.collisionPolygon.size() == 4) {
+        std::vector<CCPoint> points;
+        points.reserve(4);
 
-    float minX = rect.getMinX();
-    float maxX = rect.getMaxX();
-    float minY = rect.getMinY();
-    float maxY = rect.getMaxY();
-
-    float centerX = (minX + maxX) * 0.5f;
-    float centerY = (minY + maxY) * 0.5f;
-
-    bool isSaw =
-        object.objectID == 88 ||
-        object.objectID == 89 ||
-        object.objectID == 98 ||
-        (object.objectID >= 1705 && object.objectID <= 1707) ||
-        (object.objectID >= 1734 && object.objectID <= 1736) ||
-        (object.objectID >= 675 && object.objectID <= 677);
-
-    bool isSpike =
-        object.objectID == 8 ||
-        object.objectID == 103 ||
-        (object.objectID >= 177 && object.objectID <= 179) ||
-        (object.objectID >= 216 && object.objectID <= 218) ||
-        object.objectID == 392 ||
-        object.objectID == 458;
-
-    std::vector<CCPoint> points;
-
-    if (isSaw) {
-        float rx = (maxX - minX) * 0.5f;
-        float ry = (maxY - minY) * 0.5f;
-
-        for (int i = 0; i < 32; ++i) {
-            float angle = 6.28318530718f * i / 32.f;
-            float factor = (i % 2 == 0) ? 1.f : 0.82f;
-
-            points.push_back(ccp(
-                centerX + std::cos(angle) * rx * factor,
-                centerY + std::sin(angle) * ry * factor
-            ));
+        float cx = 0.f;
+        float cy = 0.f;
+        for (auto const& point : object.collisionPolygon) {
+            cx += point.x * 0.25f;
+            cy += point.y * 0.25f;
         }
-    }
-    else if (isSpike) {
-        points.push_back(ccp(minX, minY));
-        points.push_back(ccp(centerX, maxY));
-        points.push_back(ccp(maxX, minY));
-    }
-    else {
-        points.push_back(ccp(minX, minY));
-        points.push_back(ccp(minX, maxY));
-        points.push_back(ccp(maxX, maxY));
-        points.push_back(ccp(maxX, minY));
+
+        for (auto const& point : object.collisionPolygon) {
+            float dx = point.x - cx;
+            float dy = point.y - cy;
+            float length = std::sqrt(dx * dx + dy * dy);
+            float scale = length > 0.001f
+                ? (length + padding) / length
+                : 1.f;
+            points.push_back(ccp(cx + dx * scale, cy + dy * scale));
+        }
+        return points;
     }
 
-    return points;
+    CCRect rect = paddedRect(object.rect, padding);
+    return {
+        ccp(rect.getMinX(), rect.getMinY()),
+        ccp(rect.getMinX(), rect.getMaxY()),
+        ccp(rect.getMaxX(), rect.getMaxY()),
+        ccp(rect.getMaxX(), rect.getMinY())
+    };
 }
 
 }
@@ -123,6 +100,10 @@ void CollisionScanner::scan(
         ScannedObject scanned;
         scanned.objectID = object->m_objectID;
         scanned.rect = rect;
+        if (auto* oriented = object->getOrientedBox()) {
+            for (auto const& corner : oriented->m_corners)
+                scanned.collisionPolygon.push_back(corner);
+        }
         scanned.isLethal = std::find(
             layer->m_hazardCollisionObjects.begin(),
             layer->m_hazardCollisionObjects.end(),

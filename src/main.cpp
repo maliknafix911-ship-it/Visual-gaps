@@ -730,7 +730,9 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             finishPlaybackAttempt(false, false);
         }
 
-        m_fields->projection.clear();
+        // Clear only live-frame geometry; keep the last verified region mesh
+        // visible until the next scheduled region refresh.
+        m_fields->projection.clearFrame();
 
         if (m_player1->m_isDead) {
             m_fields->hitboxHistory.clear();

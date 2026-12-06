@@ -557,8 +557,10 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             getMacroPlayer().stop();
             finishPlaybackAttempt(false, false);
         }
-        if (wasRecording)
-            saveLastMacro();
+        // Keep the recording session active after death. The REC button
+        // is the explicit stop-and-save action, as its on-screen prompt says.
+        // Auto-saving here used to stop recording before the user could press
+        // REC again, so the next press accidentally started a fresh recording.
     }
 
     void levelComplete() {
@@ -571,7 +573,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             getMacroPlayer().stop();
             finishPlaybackAttempt(true, true);
         }
-        if (getMacroRecorder().isRecording()) saveLastMacro();
+        // Do not silently stop/save a manual recording on completion.
+        // Let the user press REC again to finish and save it.
     }
 
     CCPoint objectPointToPlayLayer(CCPoint point) {

@@ -24,6 +24,11 @@ struct SimulationTracePoint {
 };
 
 struct SimulationTraceLeg {
+    // Link every captured replay path back to the exact macro input and
+    // timing offset that produced it.
+    size_t inputIndex = static_cast<size_t>(-1);
+    int timingOffset = 0;
+    uint64_t baselineTick = 0;
     uint64_t clickTick = 0;
     CCPoint clickPosition = CCPointZero;
     SimulationLegOutcome outcome = SimulationLegOutcome::Pending;
@@ -40,7 +45,10 @@ public:
         m_active = false;
     }
 
-    void beginLeg(uint64_t tick, CCPoint position) {
+    void beginLeg(
+        uint64_t tick, CCPoint position, size_t inputIndex,
+        uint64_t baselineTick, int timingOffset
+    ) {
         if (m_active)
             finishLeg(SimulationLegOutcome::Unverified);
 
@@ -48,6 +56,9 @@ public:
             m_legs.erase(m_legs.begin());
 
         SimulationTraceLeg leg;
+        leg.inputIndex = inputIndex;
+        leg.baselineTick = baselineTick;
+        leg.timingOffset = timingOffset;
         leg.clickTick = tick;
         leg.clickPosition = position;
         m_legs.push_back(std::move(leg));

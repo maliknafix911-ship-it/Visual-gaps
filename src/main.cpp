@@ -804,9 +804,18 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
         m_fields->projection.drawHitboxTrail(trailInPlayLayer);
 
-        // Draw individual lethal shapes.
+        // Draw the lethal collision envelope, not just the sprite outline.
+        // Expand each hazard by half the live player's hitbox so the red area
+        // marks where the player's body would begin to overlap that hazard.
+        // Use the live rect so mini mode and other hitbox size changes are
+        // reflected automatically. This is intentionally conservative for
+        // circular and irregular hazards.
+        const float playerCollisionMargin = std::max(
+            playerObjectRect.size.width,
+            playerObjectRect.size.height
+        ) * 0.5f + 1.0f;
         auto dangerPolygons =
-            m_fields->scanner.getDangerPolygons(0.75f);
+            m_fields->scanner.getDangerPolygons(playerCollisionMargin);
 
         for (auto const& polygon : dangerPolygons) {
             std::vector<CCPoint> converted;

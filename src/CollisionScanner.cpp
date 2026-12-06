@@ -80,6 +80,7 @@ std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, CCSize paddi
     if (hull.size() > 1) hull.pop_back();
     return hull;
 }
+} // namespace
 
 void CollisionScanner::scan(GJBaseGameLayer* layer, CCRect const& area) {
     m_objects.clear();

@@ -403,7 +403,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         m_fields->reachability2.clear();
         m_fields->hitboxHistory.clear();
         m_fields->projection.clear();
-        if (getMacroRecorder().isRecording()) resetMacroTick();
 
         if (restartMacro) {
             resetMacroTick();

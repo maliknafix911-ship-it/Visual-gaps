@@ -3,6 +3,7 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 bool Projection::init(CCNode* parent) {
     if (!parent) return false;
@@ -49,6 +50,104 @@ void Projection::drawPolygon(CCDrawNode* node, std::vector<CCPoint> const& point
 
 void Projection::drawLethal(CCRect const& rect) {
     drawRect(m_hazardNode, rect, ccc4f(1.f, 0.02f, 0.04f, 0.22f), ccc4f(1.f, 0.15f, 0.15f, 0.62f));
+}
+
+
+void Projection::drawLethalPolygons(
+    std::vector<std::vector<CCPoint>> const& polygons
+) {
+    if (!m_hazardNode || polygons.empty()) return;
+
+    float minX = std::numeric_limits<float>::max();
+    float minY = std::numeric_limits<float>::max();
+    float maxX = std::numeric_limits<float>::lowest();
+    float maxY = std::numeric_limits<float>::lowest();
+    bool hasPoints = false;
+
+    for (auto const& polygon : polygons) {
+        if (polygon.size() < 3) continue;
+        for (auto const& point : polygon) {
+            minX = std::min(minX, point.x);
+            minY = std::min(minY, point.y);
+            maxX = std::max(maxX, point.x);
+            maxY = std::max(maxY, point.y);
+            hasPoints = true;
+        }
+    }
+    if (!hasPoints || maxX <= minX || maxY <= minY) return;
+
+    // Rasterize all forbidden polygons into one mask. Overlapping hazard
+    // envelopes are therefore rendered as one continuous lethal region
+    // rather than repeatedly alpha-blending on top of each other.
+    constexpr float cellSize = 2.5f;
+    const int columns = std::max(1, std::min(512,
+        static_cast<int>(std::ceil((maxX - minX) / cellSize))));
+    const int rows = std::max(1, std::min(256,
+        static_cast<int>(std::ceil((maxY - minY) / cellSize))));
+    const float sx = (maxX - minX) / columns;
+    const float sy = (maxY - minY) / rows;
+    if (sx <= 0.f || sy <= 0.f) return;
+
+    std::vector<unsigned char> occupied(
+        static_cast<std::size_t>(columns) * rows, 0);
+
+    for (auto const& polygon : polygons) {
+        if (polygon.size() < 3) continue;
+        float pMinX = polygon.front().x, pMaxX = pMinX;
+        float pMinY = polygon.front().y, pMaxY = pMinY;
+        for (auto const& point : polygon) {
+            pMinX = std::min(pMinX, point.x);
+            pMaxX = std::max(pMaxX, point.x);
+            pMinY = std::min(pMinY, point.y);
+            pMaxY = std::max(pMaxY, point.y);
+        }
+        int x0 = std::max(0, std::min(columns - 1,
+            static_cast<int>((pMinX - minX) / sx)));
+        int x1 = std::max(0, std::min(columns - 1,
+            static_cast<int>((pMaxX - minX) / sx)));
+        int y0 = std::max(0, std::min(rows - 1,
+            static_cast<int>((pMinY - minY) / sy)));
+        int y1 = std::max(0, std::min(rows - 1,
+            static_cast<int>((pMaxY - minY) / sy)));
+
+        for (int y = y0; y <= y1; ++y) {
+            const float py = minY + (y + 0.5f) * sy;
+            for (int x = x0; x <= x1; ++x) {
+                const float px = minX + (x + 0.5f) * sx;
+                bool inside = false;
+                for (std::size_t i = 0, j = polygon.size() - 1;
+                     i < polygon.size(); j = i++) {
+                    auto const& a = polygon[i];
+                    auto const& b = polygon[j];
+                    const bool crosses = ((a.y > py) != (b.y > py)) &&
+                        (px < (b.x - a.x) * (py - a.y) /
+                         ((b.y - a.y) == 0.f ? 0.000001f : (b.y - a.y)) + a.x);
+                    if (crosses) inside = !inside;
+                }
+                if (inside)
+                    occupied[static_cast<std::size_t>(y) * columns + x] = 1;
+            }
+        }
+    }
+
+    const ccColor4F lethalFill = ccc4f(1.f, 0.02f, 0.04f, 0.26f);
+    const ccColor4F noBorder = ccc4f(0.f, 0.f, 0.f, 0.f);
+    for (int y = 0; y < rows; ++y) {
+        int x = 0;
+        while (x < columns) {
+            while (x < columns &&
+                !occupied[static_cast<std::size_t>(y) * columns + x]) ++x;
+            const int start = x;
+            while (x < columns &&
+                occupied[static_cast<std::size_t>(y) * columns + x]) ++x;
+            if (x > start) {
+                drawRect(m_hazardNode,
+                    CCRect(minX + start * sx, minY + y * sy,
+                        (x - start) * sx, sy + 0.25f),
+                    lethalFill, noBorder);
+            }
+        }
+    }
 }
 
 void Projection::drawSafe(CCRect const& rect) {

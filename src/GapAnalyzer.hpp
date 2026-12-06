@@ -49,6 +49,7 @@ public:
     );
 
     bool isAttemptActive() const;
+    bool hasClick() const;
     uint64_t getCurrentClickTick() const;
     void markRouteRecovered();
 

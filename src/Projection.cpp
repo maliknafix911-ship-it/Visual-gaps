@@ -65,7 +65,9 @@ void Projection::drawSafe(CCRect const& rect) {
     m_safeNode->drawPolygon(
         points,
         4,
-        ccc4f(0.05f, 1.f, 0.2f, 0.16f),
+        // Keep overlapping reachable samples translucent. A high per-sample
+        // alpha makes the overlap accumulate into an opaque cyan-looking blob.
+        ccc4f(0.02f, 1.f, 0.08f, 0.035f),
         0.f,
         ccc4f(0.f, 0.f, 0.f, 0.f)
     );
@@ -76,7 +78,7 @@ void Projection::drawLethalPolygon(std::vector<CCPoint> const& points) {
 }
 
 void Projection::drawSafePolygon(std::vector<CCPoint> const& points) {
-    drawPolygon(m_safeNode, points, ccc4f(0.05f, 1.f, 0.2f, 0.3f), ccc4f(0.15f, 1.f, 0.35f, 0.8f));
+    drawPolygon(m_safeNode, points, ccc4f(0.02f, 1.f, 0.08f, 0.12f), ccc4f(0.35f, 1.f, 0.25f, 0.95f));
 }
 
 void Projection::drawPlayer(CCRect const& rect) {

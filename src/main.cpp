@@ -780,23 +780,51 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         for (auto const& sample : getGapAnalyzer().getLethalSamples())
             addReplaySample(sample, replayLethalRects);
 
-        m_fields->projection.drawSafeSamples(replaySafeRects);
+        // Experimental full-system mode: show both replay-verified safe
+        // samples and approximate reachable branches. The kinematic branches
+        // are intentionally exposed now so they can be compared in-game and
+        // corrected against actual Geometry Dash physics.
         m_fields->projection.drawLethalSamples(replayLethalRects);
 
-        // Keep the approximate engine running for diagnostics, but never
-        // display its unverified branches as survivable green territory.
         m_fields->reachability.project(
             m_fields->player1State, playerObjectRect, m_fields->scanner,
-            1.f / 60.f, 12
+            1.f / 60.f, 24
         );
         if (m_player2 && !m_player2->m_isDead) {
             m_fields->reachability2.project(
                 m_fields->player2State, m_player2->getObjectRect(),
-                m_fields->scanner, 1.f / 60.f, 12
+                m_fields->scanner, 1.f / 60.f, 24
             );
         } else {
             m_fields->reachability2.clear();
         }
+
+        std::vector<CCRect> experimentalSafeRects = replaySafeRects;
+        auto appendReachable = [&](ReachabilityEngine const& engine) {
+            for (auto const& sample : engine.getSamples()) {
+                auto const& r = sample.hitbox;
+                CCPoint corners[4] = {
+                    objectPointToPlayLayer(ccp(r.getMinX(), r.getMinY())),
+                    objectPointToPlayLayer(ccp(r.getMinX(), r.getMaxY())),
+                    objectPointToPlayLayer(ccp(r.getMaxX(), r.getMaxY())),
+                    objectPointToPlayLayer(ccp(r.getMaxX(), r.getMinY()))
+                };
+                float minX = corners[0].x, maxX = corners[0].x;
+                float minY = corners[0].y, maxY = corners[0].y;
+                for (int i = 1; i < 4; ++i) {
+                    minX = std::min(minX, corners[i].x);
+                    maxX = std::max(maxX, corners[i].x);
+                    minY = std::min(minY, corners[i].y);
+                    maxY = std::max(maxY, corners[i].y);
+                }
+                experimentalSafeRects.emplace_back(
+                    minX, minY, maxX - minX, maxY - minY
+                );
+            }
+        };
+        appendReachable(m_fields->reachability);
+        appendReachable(m_fields->reachability2);
+        m_fields->projection.drawSafeSamples(experimentalSafeRects);
 
         // Draw the historical player hitbox trail.
         std::vector<CCRect> trailInPlayLayer;

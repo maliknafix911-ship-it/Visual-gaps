@@ -79,7 +79,7 @@ void Projection::drawLethalPolygons(
     // Rasterize all forbidden polygons into one mask. Overlapping hazard
     // envelopes are therefore rendered as one continuous lethal region
     // rather than repeatedly alpha-blending on top of each other.
-    constexpr float cellSize = 1.0f;
+    constexpr float cellSize = 2.5f;
     const int columns = std::max(1, std::min(1024,
         static_cast<int>(std::ceil((maxX - minX) / cellSize))));
     const int rows = std::max(1, std::min(512,
@@ -195,7 +195,7 @@ void Projection::drawSafeSamples(std::vector<CCRect> const& samples) {
     // Rasterize the union of surviving hitboxes, then merge each scanline
     // into spans. This removes the bright overlapping block appearance
     // without inventing a convex hull across unreachable gaps.
-    float cell = 1.0f;
+    float cell = 3.0f;
     const int columns = std::max(1, std::min(1024,
         static_cast<int>(std::ceil((maxX - minX) / cell))));
     const int rows = std::max(1, std::min(512,

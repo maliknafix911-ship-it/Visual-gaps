@@ -324,6 +324,25 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         }
     }
 
+
+};
+
+// ============================================================
+// Visual Gaps rendering
+// ============================================================
+
+class $modify(VisualGapsPlayLayer, PlayLayer) {
+    struct Fields {
+        Projection projection;
+        CollisionScanner scanner;
+        ReachabilityEngine reachability;
+        ReachabilityEngine reachability2;
+        std::vector<CCRect> hitboxHistory;
+        VisualGapsPlayerState player1State;
+        VisualGapsPlayerState player2State;
+        unsigned int regionRefreshCounter = 0;
+    };
+
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
         auto& recorder = getMacroRecorder();
         auto& player = getMacroPlayer();
@@ -374,11 +393,7 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             g_macroInjecting = false;
         }
 
-        GJBaseGameLayer::processCommands(
-            dt,
-            isHalfTick,
-            isLastTick
-        );
+        PlayLayer::processCommands(dt, isHalfTick, isLastTick);
 
         if (dt > 0.f) {
             if (playbackWasActive && m_player1)
@@ -397,23 +412,6 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             }
         }
     }
-};
-
-// ============================================================
-// Visual Gaps rendering
-// ============================================================
-
-class $modify(VisualGapsPlayLayer, PlayLayer) {
-    struct Fields {
-        Projection projection;
-        CollisionScanner scanner;
-        ReachabilityEngine reachability;
-        ReachabilityEngine reachability2;
-        std::vector<CCRect> hitboxHistory;
-        VisualGapsPlayerState player1State;
-        VisualGapsPlayerState player2State;
-        unsigned int regionRefreshCounter = 0;
-    };
 
     static constexpr std::size_t MAX_TRAIL_SAMPLES = 30;
 

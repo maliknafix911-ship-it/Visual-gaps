@@ -6,6 +6,11 @@
 #include <vector>
 
 struct GapSample {
+    // Index of the press event in MacroData::inputs. This keeps timing
+    // windows separate for each input instead of mixing every click together.
+    std::size_t inputIndex = static_cast<std::size_t>(-1);
+    uint64_t baselineTick = 0;
+    int timingOffset = 0;
     uint64_t clickTick = 0;
 
     float x = 0.f;
@@ -31,11 +36,18 @@ enum class GapResult {
     Diverged
 };
 
+struct InputFrameWindow {
+    int firstOffset = 0;
+    int lastOffset = 0;
+    GapResult result = GapResult::Unverified;
+    std::size_t testedSamples = 0;
+};
+
 class GapAnalyzer {
 public:
     void clear();
 
-    void beginAttempt();
+    void beginAttempt(\n        std::size_t inputIndex = static_cast<std::size_t>(-1),\n        uint64_t baselineTick = 0,\n        int timingOffset = 0\n    );
     void cancelAttempt();
 
     void noteClick(
@@ -56,7 +68,7 @@ public:
 
     void addSample(GapSample const& sample);
 
-    std::vector<GapSample> const& getSamples() const;
+    std::vector<GapSample> const& getSamples() const;\n\n    // Consecutive tested timing offsets for one recorded input. Unknown\n    // offsets are deliberately not filled in or assumed safe.\n    std::vector<InputFrameWindow> getFrameWindows(std::size_t inputIndex) const;
 
     bool isSafe(GapSample const& sample) const;
 

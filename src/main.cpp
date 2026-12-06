@@ -56,6 +56,7 @@ static bool g_verificationStarted = false;
 static size_t g_routeRecoveryIndex = 0;
 static unsigned int g_routeRecoveryStreak = 0;
 static uint64_t g_lastRouteRecoveryTick = 0;
+static bool g_routeSearchInitialized = false;
 
 static void resetVerification() {
     g_verificationIndex = 0;
@@ -68,6 +69,7 @@ static void resetVerification() {
     g_routeRecoveryIndex = 0;
     g_routeRecoveryStreak = 0;
     g_lastRouteRecoveryTick = 0;
+    g_routeSearchInitialized = false;
 }
 
 static void verifySnapshot(uint64_t tick, PlayerObject* player) {
@@ -96,6 +98,23 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
         auto& gapAnalyzer = getGapAnalyzer();
         if (gapAnalyzer.isAttemptActive() &&
             tick > gapAnalyzer.getCurrentClickTick() + 6) {
+            // Start the route search immediately after the perturbed click.
+            // Without this lower_bound, clicks later than the first 24
+            // recording samples could never reach the search window.
+            if (!g_routeSearchInitialized) {
+                auto firstRouteSample = std::upper_bound(
+                    snapshots.begin(), snapshots.end(),
+                    gapAnalyzer.getCurrentClickTick() + 6,
+                    [](uint64_t targetTick, MacroSnapshot const& sample) {
+                        return targetTick < sample.tick;
+                    }
+                );
+                g_routeRecoveryIndex = static_cast<size_t>(
+                    std::distance(snapshots.begin(), firstRouteSample)
+                );
+                g_routeSearchInitialized = true;
+            }
+
             bool matchedForwardSample = false;
             // Keep recovery matching local to the next portion of the
             // baseline route. Searching the entire remaining level can

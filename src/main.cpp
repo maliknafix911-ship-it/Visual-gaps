@@ -263,8 +263,11 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             if (recording)
                 recorder.recordSnapshot(getMacroTick(), m_player1);
 
-            if (playbackWasActive)
+            if (playbackWasActive) {
                 verifySnapshot(getMacroTick(), m_player1);
+                if (!player.isPlaying() && analyzer.isAttemptActive())
+                    finishPlaybackAttempt(true, false);
+            }
         }
     }
 };

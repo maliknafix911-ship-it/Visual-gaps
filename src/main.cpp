@@ -8,6 +8,7 @@
 #include "GapAnalyzer.hpp"
 #include "Projection.hpp"
 #include "CollisionScanner.hpp"
+#include "PhysicsTrace.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,7 @@
 using namespace geode::prelude;
 
 static bool g_macroInjecting = false;
+static uint64_t g_enginePhysicsTick = 0;
 
 static size_t g_verificationIndex = 0;
 static size_t g_verifiedSnapshots = 0;
@@ -218,6 +220,8 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         );
 
         if (dt > 0.f) {
+            getPhysicsTrace().capture(m_player1, g_enginePhysicsTick++);
+
             if (recording || playbackWasActive)
                 advanceMacroTick(isHalfTick ? 1 : 2);
 
@@ -266,6 +270,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         m_fields->scanner.clear();
         m_fields->hitboxHistory.clear();
+        getPhysicsTrace().clear();
+        g_enginePhysicsTick = 0;
         m_fields->projection.clear();
 
         if (restartMacro) {

@@ -13,7 +13,7 @@ void SimulatorPathProjection::clear() {
 bool SimulatorPathProjection::build(
     Simulator const& simulator,
     double goalX,
-    CCSize playerHitboxSize,
+    cocos2d::CCSize playerHitboxSize,
     bool levelFullySupported
 ) {
     clear();

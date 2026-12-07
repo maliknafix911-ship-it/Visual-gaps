@@ -33,6 +33,7 @@ static_assert(sizeof(ObjectRecord) == 296, "gd-levelgen ObjRec ABI mismatch");
 static_assert(sizeof(SettingsRecord) == 56, "gd-levelgen SettingsRec ABI mismatch");
 static_assert(sizeof(TriggerRecord) == 80, "gd-levelgen TrigRec ABI mismatch");
 static_assert(sizeof(SetRecord) == 24, "gd-levelgen SetRec ABI mismatch");
+static_assert(sizeof(StateView) == 2488, "gd-levelgen StateView ABI mismatch");
 
 Simulator::~Simulator() { reset(); }
 

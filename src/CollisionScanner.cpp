@@ -1,4 +1,3 @@
-
 #include "CollisionScanner.hpp"
 
 #include <algorithm>
@@ -22,6 +21,79 @@ bool overlaps(CCRect const& a, CCRect const& b) {
         a.getMaxX() > b.getMinX() &&
         a.getMinY() < b.getMaxY() &&
         a.getMaxY() > b.getMinY();
+}
+
+float cross(CCPoint const& origin, CCPoint const& a, CCPoint const& b) {
+    return
+        (a.x - origin.x) * (b.y - origin.y) -
+        (a.y - origin.y) * (b.x - origin.x);
+}
+
+// Convex hull of the Minkowski point cloud. Adding the four corners of
+// the player's half-extent rectangle to every obstacle vertex expands
+// the obstacle by the complete player hitbox.
+std::vector<CCPoint> convexHull(std::vector<CCPoint> points) {
+    if (points.size() <= 3)
+        return points;
+
+    std::sort(points.begin(), points.end(),
+        [](CCPoint const& a, CCPoint const& b) {
+            if (a.x != b.x) return a.x < b.x;
+            return a.y < b.y;
+        });
+
+    std::vector<CCPoint> hull;
+    for (auto const& point : points) {
+        while (hull.size() >= 2 &&
+            cross(hull[hull.size() - 2], hull.back(), point) <= 0.f) {
+            hull.pop_back();
+        }
+        hull.push_back(point);
+    }
+
+    std::size_t lowerSize = hull.size();
+    for (int i = static_cast<int>(points.size()) - 2; i >= 0; --i) {
+        auto const& point = points[static_cast<std::size_t>(i)];
+        while (hull.size() > lowerSize + 1 &&
+            cross(hull[hull.size() - 2], hull.back(), point) <= 0.f) {
+            hull.pop_back();
+        }
+        hull.push_back(point);
+    }
+
+    if (hull.size() > 1)
+        hull.pop_back();
+
+    return hull;
+}
+
+std::vector<CCPoint> expandForPlayer(
+    std::vector<CCPoint> const& obstacle,
+    float halfWidth,
+    float halfHeight
+) {
+    if (obstacle.size() < 3)
+        return {};
+
+    halfWidth = std::max(0.f, halfWidth);
+    halfHeight = std::max(0.f, halfHeight);
+
+    CCPoint offsets[4] = {
+        ccp(-halfWidth, -halfHeight),
+        ccp(-halfWidth, halfHeight),
+        ccp(halfWidth, halfHeight),
+        ccp(halfWidth, -halfHeight)
+    };
+
+    std::vector<CCPoint> cloud;
+    cloud.reserve(obstacle.size() * 4);
+
+    for (auto const& vertex : obstacle) {
+        for (auto const& offset : offsets)
+            cloud.push_back(ccp(vertex.x + offset.x, vertex.y + offset.y));
+    }
+
+    return convexHull(std::move(cloud));
 }
 
 std::vector<CCPoint> makeHazardPolygon(
@@ -85,9 +157,7 @@ std::vector<CCPoint> makeHazardPolygon(
     return points;
 }
 
-}
-
-// Hazard identification
+} // namespace
 
 bool CollisionScanner::isHazardID(int id) const {
     switch (id) {
@@ -118,8 +188,6 @@ bool CollisionScanner::isHazardID(int id) const {
             return false;
     }
 }
-
-// Scanning
 
 void CollisionScanner::scan(
     GJBaseGameLayer* layer,
@@ -152,7 +220,6 @@ void CollisionScanner::scan(
         scanned.objectID = object->m_objectID;
         scanned.rect = rect;
         scanned.isLethal = isHazardID(object->m_objectID);
-
         m_objects.push_back(scanned);
     }
 }
@@ -161,56 +228,52 @@ void CollisionScanner::clear() {
     m_objects.clear();
 }
 
-std::vector<ScannedObject> const&
-CollisionScanner::getObjects() const {
+std::vector<ScannedObject> const& CollisionScanner::getObjects() const {
     return m_objects;
 }
 
-std::vector<ScannedObject>
-CollisionScanner::getHazards() const {
+std::vector<ScannedObject> CollisionScanner::getHazards() const {
     std::vector<ScannedObject> result;
-
     for (auto const& object : m_objects) {
         if (object.isLethal)
             result.push_back(object);
     }
-
     return result;
 }
 
-std::vector<CCRect> CollisionScanner::getDangerRegions(
-    float padding
-) const {
+std::vector<CCRect> CollisionScanner::getDangerRegions(float padding) const {
     std::vector<CCRect> result;
-
     for (auto const& object : m_objects) {
         if (object.isLethal)
             result.push_back(paddedRect(object.rect, padding));
     }
-
     return result;
 }
 
-// Return individual hazard polygons. Never merge them with a convex hull.
-
-std::vector<std::vector<CCPoint>>
-CollisionScanner::getDangerPolygons(float padding) const {
+std::vector<std::vector<CCPoint>> CollisionScanner::getDangerPolygons(
+    float playerHalfWidth,
+    float playerHalfHeight,
+    float extraPadding
+) const {
     std::vector<std::vector<CCPoint>> result;
 
     for (auto const& object : m_objects) {
         if (!object.isLethal)
             continue;
 
-        auto polygon = makeHazardPolygon(object, padding);
+        auto obstacle = makeHazardPolygon(object, extraPadding);
+        auto expanded = expandForPlayer(
+            obstacle,
+            playerHalfWidth,
+            playerHalfHeight
+        );
 
-        if (polygon.size() >= 3)
-            result.push_back(std::move(polygon));
+        if (expanded.size() >= 3)
+            result.push_back(std::move(expanded));
     }
 
     return result;
 }
-
-// Grid approximation of space not intersecting detected hazards.
 
 std::vector<CCRect> CollisionScanner::getHazardFreeCells(
     CCRect const& area,
@@ -226,21 +289,13 @@ std::vector<CCRect> CollisionScanner::getHazardFreeCells(
         return result;
 
     std::vector<CCRect> hazards;
-
     for (auto const& object : m_objects) {
         if (object.isLethal)
             hazards.push_back(paddedRect(object.rect, padding));
     }
 
-    int columns = static_cast<int>(
-        std::ceil(area.size.width / cellSize)
-    );
-
-    int rows = static_cast<int>(
-        std::ceil(area.size.height / cellSize)
-    );
-
-    // Bound work if an unusually large scan area is supplied.
+    int columns = static_cast<int>(std::ceil(area.size.width / cellSize));
+    int rows = static_cast<int>(std::ceil(area.size.height / cellSize));
     columns = std::min(columns, 160);
     rows = std::min(rows, 100);
 
@@ -257,7 +312,6 @@ std::vector<CCRect> CollisionScanner::getHazardFreeCells(
             );
 
             bool blocked = false;
-
             for (auto const& hazard : hazards) {
                 if (overlaps(cell, hazard)) {
                     blocked = true;
@@ -273,19 +327,15 @@ std::vector<CCRect> CollisionScanner::getHazardFreeCells(
     return result;
 }
 
-// Counts
-
 std::size_t CollisionScanner::getObjectCount() const {
     return m_objects.size();
 }
 
 std::size_t CollisionScanner::getHazardCount() const {
     std::size_t count = 0;
-
     for (auto const& object : m_objects) {
         if (object.isLethal)
             ++count;
     }
-
     return count;
 }

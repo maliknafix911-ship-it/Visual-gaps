@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <Geode/Geode.hpp>
@@ -25,8 +24,13 @@ public:
         float padding = 24.f
     ) const;
 
+    // Expand each obstacle by the player's half-width/half-height.
+    // This is a Minkowski sum: collision testing can then use the
+    // player's center while accounting for the complete player hitbox.
     std::vector<std::vector<CCPoint>> getDangerPolygons(
-        float padding = 12.f
+        float playerHalfWidth,
+        float playerHalfHeight,
+        float extraPadding = 0.f
     ) const;
 
     // Approximate hazard-free cells, not verified safe ground.

@@ -1704,6 +1704,14 @@ struct SearchOut {
 };
 #pragma pack(pop)
 
+#pragma pack(push, 8)
+struct ReachSample {
+    double x, y;
+    int64_t tick;
+    int32_t mode, mini, dead;
+};
+#pragma pack(pop)
+
 extern "C" {
 
 int gd_abi_version() { return 2; }
@@ -1803,6 +1811,98 @@ int gd_find_path(void* lvl, double goal_x, int max_ticks, int input_period, int 
     int n = std::min<int>((int)r.inputs.size(), inputs_cap);
     if (inputs && n > 0) std::memcpy(inputs, r.inputs.data(), n);
     return r.inputs.size() > (size_t)inputs_cap ? 1 : 0;
+}
+
+int gd_reachability(
+    void* lvl, double goal_x, int max_ticks, int max_frontier, double time_limit,
+    ReachSample* output, int output_capacity, int* output_count,
+    int* ticks_simulated, int* frontier_peak, int* completed
+) {
+    if (!lvl || !output || output_capacity <= 0 || !output_count ||
+        !ticks_simulated || !frontier_peak || !completed ||
+        max_ticks <= 0 || max_frontier <= 0)
+        return 1;
+
+    Level& level = *(Level*)lvl;
+    Simulator sim(level);
+    Player initial = sim.initial_state();
+    std::vector<Node> frontier;
+    frontier.push_back({initial, -1, make_key(initial)});
+
+    using SampleKey = std::tuple<int, int, int, int, int>;
+    std::map<SampleKey, ReachSample> spatial_samples;
+    auto record = [&](const Player& p) {
+        int gx = (int)std::floor(p.x / 4.0);
+        int gy = (int)std::floor(p.y / 4.0);
+        SampleKey key{gx, gy, p.dead ? 1 : 0, p.mode, p.mini ? 1 : 0};
+        if (spatial_samples.find(key) == spatial_samples.end() &&
+            (int)spatial_samples.size() < output_capacity) {
+            ReachSample sample{};
+            sample.x = p.x;
+            sample.y = p.y;
+            sample.tick = p.tick;
+            sample.mode = p.mode;
+            sample.mini = p.mini ? 1 : 0;
+            sample.dead = p.dead ? 1 : 0;
+            spatial_samples.emplace(key, sample);
+        }
+    };
+
+    record(initial);
+    auto started = std::chrono::steady_clock::now();
+    *ticks_simulated = 0;
+    *frontier_peak = 1;
+    *completed = initial.x >= goal_x ? 1 : 0;
+
+    for (int tick = 0; tick < max_ticks && !frontier.empty() && !*completed; ++tick) {
+        std::vector<Node> next;
+        next.reserve(std::min<size_t>((size_t)max_frontier * 2, frontier.size() * 2));
+        std::unordered_set<Key, KeyHash> seen;
+        seen.reserve(frontier.size() * 3);
+
+        for (const Node& node : frontier) {
+            // step() reads a const source state and returns a new Player value.
+            // Both choices branch from the same exact tick without mutating it.
+            for (int held = 0; held <= 1; ++held) {
+                Player candidate = sim.step(node.st, held != 0);
+                record(candidate);
+                if (candidate.dead || candidate.x >= goal_x)
+                    continue;
+
+                Key key = make_key(candidate);
+                if (!seen.insert(key).second)
+                    continue;
+                next.push_back({std::move(candidate), -1, std::move(key)});
+            }
+        }
+
+        *ticks_simulated = tick + 1;
+        if (next.empty()) {
+            *completed = 1;
+            frontier.clear();
+            break;
+        }
+
+        frontier.swap(next);
+        if ((int)frontier.size() > max_frontier)
+            frontier = prune(frontier, (size_t)max_frontier, true);
+        *frontier_peak = std::max(*frontier_peak, (int)frontier.size());
+
+        if (time_limit > 0.0 && tick % 16 == 0 &&
+            std::chrono::duration<double>(
+                std::chrono::steady_clock::now() - started
+            ).count() >= time_limit)
+            break;
+        if ((int)spatial_samples.size() >= output_capacity)
+            break;
+    }
+
+    *output_count = 0;
+    for (const auto& entry : spatial_samples) {
+        if (*output_count >= output_capacity) break;
+        output[(*output_count)++] = entry.second;
+    }
+    return 0;
 }
 
 int gd_unsupported(void* lvl, char* buf, int cap) {

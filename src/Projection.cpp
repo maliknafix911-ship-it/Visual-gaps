@@ -157,32 +157,52 @@ void Projection::drawLethalSamples(std::vector<CCRect> const& samples) {
 void Projection::drawHitboxTrail(std::vector<CCRect> const& history) {
     if (!m_trailNode || history.empty()) return;
 
-    auto centerOf = [](CCRect const& r) {
-        return ccp(r.getMidX(), r.getMidY());
-    };
-
+    // Stamp the actual player hitbox along its recorded positions. Interpolate
+    // between frame samples so fast movement does not leave gaps in the trail.
     for (std::size_t i = 0; i < history.size(); ++i) {
-        auto const& rect = history[i];
-        if (rect.size.width <= 0.f || rect.size.height <= 0.f) continue;
-
-        CCPoint a = centerOf(rect);
-        CCPoint b = centerOf(history[std::min(i + 1, history.size() - 1)]);
-        float dx = b.x - a.x;
-        float dy = b.y - a.y;
-        float distance = std::sqrt(dx * dx + dy * dy);
-        int steps = std::max(1, std::min(24,
-            static_cast<int>(std::ceil(distance / 2.5f))));
+        auto const& current = history[i];
+        if (current.size.width <= 0.f || current.size.height <= 0.f) continue;
 
         float progress = history.size() <= 1 ? 1.f :
             static_cast<float>(i) / static_cast<float>(history.size() - 1);
-        float alpha = 0.06f + 0.26f * progress;
-        float radius = std::max(2.f,
-            std::min(rect.size.width, rect.size.height) * 0.24f);
+        float alpha = 0.025f + 0.15f * progress;
 
-        for (int step = 0; step <= steps; ++step) {
-            float t = static_cast<float>(step) / steps;
-            CCPoint p = ccp(a.x + dx * t, a.y + dy * t);
-            m_trailNode->drawDot(p, radius, ccc4f(0.02f, 0.48f, 1.f, alpha));
+        auto drawStamp = [&](float x, float y, float width, float height) {
+            CCPoint corners[4] = {
+                ccp(x, y), ccp(x, y + height),
+                ccp(x + width, y + height), ccp(x + width, y)
+            };
+            m_trailNode->drawPolygon(
+                corners, 4,
+                ccc4f(0.02f, 0.42f, 1.f, alpha),
+                0.7f, ccc4f(0.12f, 0.68f, 1.f, alpha * 1.8f)
+            );
+        };
+
+        if (i == 0) {
+            drawStamp(current.origin.x, current.origin.y,
+                current.size.width, current.size.height);
+            continue;
+        }
+
+        auto const& previous = history[i - 1];
+        float dx = current.getMidX() - previous.getMidX();
+        float dy = current.getMidY() - previous.getMidY();
+        float distance = std::sqrt(dx * dx + dy * dy);
+        int steps = std::max(1, std::min(32,
+            static_cast<int>(std::ceil(distance / 2.f))));
+
+        for (int step = 1; step <= steps; ++step) {
+            float t = static_cast<float>(step) / static_cast<float>(steps);
+            float x = previous.origin.x +
+                (current.origin.x - previous.origin.x) * t;
+            float y = previous.origin.y +
+                (current.origin.y - previous.origin.y) * t;
+            float w = previous.size.width +
+                (current.size.width - previous.size.width) * t;
+            float h = previous.size.height +
+                (current.size.height - previous.size.height) * t;
+            drawStamp(x, y, w, h);
         }
     }
 }

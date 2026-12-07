@@ -1,6 +1,7 @@
 #include "GDSimCore.hpp"
 
 #include <utility>
+#include <limits>
 
 extern "C" {
 int gd_abi_version();
@@ -28,7 +29,7 @@ int gd_find_path(
 
 namespace visualgaps::gdlevelgen {
 
-static_assert(sizeof(ObjectRecord) == 256, "gd-levelgen ObjRec ABI mismatch");
+static_assert(sizeof(ObjectRecord) == 296, "gd-levelgen ObjRec ABI mismatch");
 static_assert(sizeof(SettingsRecord) == 56, "gd-levelgen SettingsRec ABI mismatch");
 static_assert(sizeof(TriggerRecord) == 80, "gd-levelgen TrigRec ABI mismatch");
 static_assert(sizeof(SetRecord) == 24, "gd-levelgen SetRec ABI mismatch");
@@ -59,7 +60,7 @@ bool Simulator::create(
     SettingsRecord const& settings
 ) {
     reset();
-    if (!isAvailable() || objects.size() > static_cast<size_t>(INT32_MAX))
+    if (!isAvailable() || objects.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
         return false;
     m_level = gd_level_new(
         objects.empty() ? nullptr : objects.data(),

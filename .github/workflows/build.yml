@@ -1,9 +1,11 @@
-
 name: Build Android64 - GD 2.2081
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
+  pull_request:
     branches:
       - main
 
@@ -27,4 +29,3 @@ jobs:
         with:
           name: Visual-Gaps-Android64
           path: ${{ steps.build.outputs.build-output }}
-          

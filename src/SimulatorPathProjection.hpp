@@ -14,15 +14,15 @@ public:
     bool build(
         Simulator const& simulator,
         double goalX,
-        CCSize playerHitboxSize,
+        cocos2d::CCSize playerHitboxSize,
         bool levelFullySupported
     );
     void clear();
-    std::vector<CCRect> const& samples() const { return m_samples; }
+    std::vector<cocos2d::CCRect> const& samples() const { return m_samples; }
     bool passed() const { return m_passed; }
 
 private:
-    std::vector<CCRect> m_samples;
+    std::vector<cocos2d::CCRect> m_samples;
     bool m_passed = false;
 };
 

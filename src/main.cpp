@@ -62,7 +62,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         unsigned int regionRefreshCounter = 0;
     };
 
-    static constexpr std::size_t MAX_TRAIL_SAMPLES = 30;
+    // Keep a substantial portion of the current attempt visible (about 30 seconds at 60 FPS).
+    static constexpr std::size_t MAX_TRAIL_SAMPLES = 1800;
 
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
         if (!PlayLayer::init(level, useReplay, dontCreateObjects))

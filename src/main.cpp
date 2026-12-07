@@ -1,4 +1,3 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
@@ -27,6 +26,10 @@ static float g_maxVelocityError = 0.f;
 static float g_maxRotationError = 0.f;
 
 static bool g_verificationStarted = false;
+
+// Tick-sampled player collision boxes, stored in object-layer coordinates.
+static std::vector<CCRect> g_tickHitboxHistory;
+static constexpr std::size_t MAX_TRAIL_SAMPLES = 30;
 
 static void resetVerification() {
     g_verificationIndex = 0;
@@ -57,7 +60,6 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
         }
 
         auto position = player->getPosition();
-
         float dx = position.x - expected.x;
         float dy = position.y - expected.y;
 
@@ -69,10 +71,8 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
 
         g_maxPositionError =
             std::max(g_maxPositionError, positionError);
-
         g_maxVelocityError =
             std::max(g_maxVelocityError, velocityError);
-
         g_maxRotationError =
             std::max(g_maxRotationError, rotationError);
 
@@ -92,7 +92,6 @@ static void verifySnapshot(uint64_t tick, PlayerObject* player) {
 
 static void showAttemptResult(GapResult result) {
     auto& analyzer = getGapAnalyzer();
-
     std::string message;
 
     if (result == GapResult::Safe)
@@ -104,48 +103,32 @@ static void showAttemptResult(GapResult result) {
 
     message += "\n\nAttempts: " +
         std::to_string(analyzer.getSampleCount());
-
     message += " | Safe: " +
         std::to_string(analyzer.getSafeSamples().size());
-
     message += " | Lethal: " +
         std::to_string(analyzer.getLethalSamples().size());
 
     message += "\n\n--- Verification ---";
-
     message += "\nSnapshots: " +
         std::to_string(g_verifiedSnapshots);
-
     message += " | Mismatches: " +
         std::to_string(g_mismatchedSnapshots);
-
     message += "\nMax errors (position / velocity / rotation):";
-
     message += "\n" + std::to_string(g_maxPositionError);
     message += " / " + std::to_string(g_maxVelocityError);
     message += " / " + std::to_string(g_maxRotationError);
 
-    FLAlertLayer::create(
-        "Visual Gaps",
-        message.c_str(),
-        "OK"
-    )->show();
+    FLAlertLayer::create("Visual Gaps", message.c_str(), "OK")->show();
 }
 
 static void finishPlaybackAttempt(bool survived, bool completed) {
     auto& analyzer = getGapAnalyzer();
-
     if (!analyzer.isAttemptActive())
         return;
 
     GapResult result = analyzer.finishAttempt(survived, completed);
-
     showAttemptResult(result);
 }
-
-// ============================================================
-// Macro recording and playback
-// ============================================================
 
 class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
@@ -183,7 +166,6 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             }
 
             auto inputs = player.consumeInputsAtTick(getMacroTick());
-
             g_macroInjecting = true;
 
             for (auto const& input : inputs) {
@@ -193,12 +175,7 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
                     m_player1
                 ) {
                     auto pos = m_player1->getPosition();
-
-                    analyzer.noteClick(
-                        getMacroTick(),
-                        pos.x,
-                        pos.y
-                    );
+                    analyzer.noteClick(getMacroTick(), pos.x, pos.y);
                 }
 
                 GJBaseGameLayer::handleButton(
@@ -211,11 +188,19 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             g_macroInjecting = false;
         }
 
-        GJBaseGameLayer::processCommands(
-            dt,
-            isHalfTick,
-            isLastTick
-        );
+        GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
+
+        // Sample after the actual simulation step, not once per rendered frame.
+        if (dt > 0.f && m_player1 && !m_player1->m_isDead) {
+            CCRect hitbox = m_player1->getObjectRect();
+
+            if (hitbox.size.width > 0.f && hitbox.size.height > 0.f) {
+                g_tickHitboxHistory.push_back(hitbox);
+
+                if (g_tickHitboxHistory.size() > MAX_TRAIL_SAMPLES)
+                    g_tickHitboxHistory.erase(g_tickHitboxHistory.begin());
+            }
+        }
 
         if (dt > 0.f) {
             if (recording || playbackWasActive)
@@ -230,18 +215,11 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
     }
 };
 
-// ============================================================
-// Visual Gaps rendering
-// ============================================================
-
 class $modify(VisualGapsPlayLayer, PlayLayer) {
     struct Fields {
         Projection projection;
         CollisionScanner scanner;
-        std::vector<CCRect> hitboxHistory;
     };
-
-    static constexpr std::size_t MAX_TRAIL_SAMPLES = 30;
 
     bool init(
         GJGameLevel* level,
@@ -259,14 +237,13 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
     void resetLevel() {
         auto& player = getMacroPlayer();
-
         bool restartMacro = player.isPlaying();
 
         PlayLayer::resetLevel();
 
         m_fields->scanner.clear();
-        m_fields->hitboxHistory.clear();
         m_fields->projection.clear();
+        g_tickHitboxHistory.clear();
 
         if (restartMacro) {
             resetMacroTick();
@@ -274,7 +251,6 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             resetVerification();
 
             auto& analyzer = getGapAnalyzer();
-
             analyzer.cancelAttempt();
             analyzer.beginAttempt();
         }
@@ -292,8 +268,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
     }
 
     void levelComplete() {
-        bool trackedAttempt =
-            getGapAnalyzer().isAttemptActive();
+        bool trackedAttempt = getGapAnalyzer().isAttemptActive();
 
         PlayLayer::levelComplete();
 
@@ -301,35 +276,13 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             finishPlaybackAttempt(true, true);
     }
 
-    CCPoint objectPointToPlayLayer(CCPoint point) {
-        if (!m_objectLayer)
-            return point;
-
-        CCPoint world =
-            m_objectLayer->convertToWorldSpace(point);
-
-        return this->convertToNodeSpace(world);
-    }
-
-    // Get the player's collision rectangle and convert it
-    // from object-layer coordinates into PlayLayer coordinates.
     bool getPlayerProjectionRect(CCRect& result) {
-        if (
-            !m_player1 ||
-            m_player1->m_isDead ||
-            !m_objectLayer
-        ) {
+        if (!m_player1 || m_player1->m_isDead || !m_objectLayer)
             return false;
-        }
 
         CCRect objectRect = m_player1->getObjectRect();
-
-        if (
-            objectRect.size.width <= 0.f ||
-            objectRect.size.height <= 0.f
-        ) {
+        if (objectRect.size.width <= 0.f || objectRect.size.height <= 0.f)
             return false;
-        }
 
         CCPoint corners[4] = {
             ccp(objectRect.getMinX(), objectRect.getMinY()),
@@ -344,11 +297,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         float maxY = -999999.f;
 
         for (int i = 0; i < 4; ++i) {
-            CCPoint world =
-                m_objectLayer->convertToWorldSpace(corners[i]);
-
-            CCPoint local =
-                this->convertToNodeSpace(world);
+            CCPoint world = m_objectLayer->convertToWorldSpace(corners[i]);
+            CCPoint local = this->convertToNodeSpace(world);
 
             minX = std::min(minX, local.x);
             minY = std::min(minY, local.y);
@@ -356,37 +306,47 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             maxY = std::max(maxY, local.y);
         }
 
-        result = CCRect(
-            minX,
-            minY,
-            maxX - minX,
-            maxY - minY
-        );
-
+        result = CCRect(minX, minY, maxX - minX, maxY - minY);
         return true;
     }
 
-    void updateHitboxHistory() {
-        CCRect currentRect;
+    std::vector<CCRect> getTrailInPlayLayerSpace() {
+        std::vector<CCRect> trail;
+        if (!m_objectLayer)
+            return trail;
 
-        if (!getPlayerProjectionRect(currentRect))
-            return;
+        trail.reserve(g_tickHitboxHistory.size());
 
-        m_fields->hitboxHistory.push_back(currentRect);
+        for (auto const& objectRect : g_tickHitboxHistory) {
+            CCPoint corners[4] = {
+                ccp(objectRect.getMinX(), objectRect.getMinY()),
+                ccp(objectRect.getMinX(), objectRect.getMaxY()),
+                ccp(objectRect.getMaxX(), objectRect.getMaxY()),
+                ccp(objectRect.getMaxX(), objectRect.getMinY())
+            };
 
-        if (
-            m_fields->hitboxHistory.size() >
-            MAX_TRAIL_SAMPLES
-        ) {
-            m_fields->hitboxHistory.erase(
-                m_fields->hitboxHistory.begin()
-            );
+            float minX = 999999.f;
+            float minY = 999999.f;
+            float maxX = -999999.f;
+            float maxY = -999999.f;
+
+            for (int i = 0; i < 4; ++i) {
+                CCPoint world = m_objectLayer->convertToWorldSpace(corners[i]);
+                CCPoint local = this->convertToNodeSpace(world);
+                minX = std::min(minX, local.x);
+                minY = std::min(minY, local.y);
+                maxX = std::max(maxX, local.x);
+                maxY = std::max(maxY, local.y);
+            }
+
+            trail.emplace_back(minX, minY, maxX - minX, maxY - minY);
         }
+
+        return trail;
     }
 
     void drawPlayerProjection() {
         CCRect rect;
-
         if (getPlayerProjectionRect(rect))
             m_fields->projection.drawPlayer(rect);
     }
@@ -397,8 +357,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         if (!m_objectLayer || !m_player1)
             return;
 
-        CCRect playerObjectRect =
-            m_player1->getObjectRect();
+        CCRect playerObjectRect = m_player1->getObjectRect();
 
         CCRect scanArea(
             playerObjectRect.getMinX() - 200.f,
@@ -409,46 +368,40 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         m_fields->scanner.scan(this, scanArea);
 
-        if (
-            m_player1->m_isDead &&
-            getGapAnalyzer().isAttemptActive()
-        ) {
-            finishPlaybackAttempt(false, false);
+        if (m_player1->m_isDead) {
+            if (getGapAnalyzer().isAttemptActive())
+                finishPlaybackAttempt(false, false);
+
+            g_tickHitboxHistory.clear();
+            m_fields->projection.clear();
+            return;
         }
 
         m_fields->projection.clear();
 
-        if (m_player1->m_isDead) {
-            m_fields->hitboxHistory.clear();
-            return;
-        }
+        // Draw the actual per-simulation-step player hitbox history.
+        auto trail = getTrailInPlayLayerSpace();
+        m_fields->projection.drawHitboxTrail(trail);
 
-        updateHitboxHistory();
-
-        // Draw the historical player hitbox trail.
-        m_fields->projection.drawHitboxTrail(
-            m_fields->hitboxHistory
+        // Expand hazards by the current player's complete collision half-extents.
+        auto hazards = m_fields->scanner.getDangerPolygons(
+            m_player1,
+            m_levelSettings && m_levelSettings->m_fixRadiusCollision,
+            2.f
         );
 
-        // Draw individual lethal shapes.
-        auto dangerPolygons =
-            m_fields->scanner.getDangerPolygons(12.f);
-
-        for (auto const& polygon : dangerPolygons) {
+        for (auto const& polygon : hazards) {
             std::vector<CCPoint> converted;
-
             converted.reserve(polygon.size());
 
             for (auto const& point : polygon) {
-                converted.push_back(
-                    objectPointToPlayLayer(point)
-                );
+                CCPoint world = m_objectLayer->convertToWorldSpace(point);
+                converted.push_back(this->convertToNodeSpace(world));
             }
 
             m_fields->projection.drawLethalPolygon(converted);
         }
 
-        // Draw the fixed player box and outline.
         drawPlayerProjection();
     }
 };

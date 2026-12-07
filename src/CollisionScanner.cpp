@@ -54,7 +54,7 @@ std::vector<CCPoint> convexHull(std::vector<CCPoint> points) {
     std::size_t lowerSize = hull.size();
     for (int i = static_cast<int>(points.size()) - 2; i >= 0; --i) {
         auto const& point = points[static_cast<std::size_t>(i)];
-        while (hull.size() > lowerSize &&
+        while (hull.size() > lowerSize + 1 &&
             cross(hull[hull.size() - 2], hull.back(), point) <= 0.f) {
             hull.pop_back();
         }

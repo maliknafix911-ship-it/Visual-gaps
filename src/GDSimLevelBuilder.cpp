@@ -12,8 +12,6 @@ using namespace geode::prelude;
 namespace visualgaps::gdlevelgen {
 namespace {
 
-constexpr double FLOOR_Y = 90.0;
-
 void addLimitation(LevelBuildReport& report, char const* text) {
     report.fullySupported = false;
     if (!report.limitations.empty()) report.limitations += ", ";
@@ -98,24 +96,19 @@ void fillSettings(
     LevelBuildReport& report
 ) {
     auto* levelSettings = layer->m_levelSettings;
-    settings.startMode = levelSettings
-        ? static_cast<int>(levelSettings->m_startMode)
-        : playerMode(player);
-    if (settings.startMode < 0 || settings.startMode > 7)
-        settings.startMode = playerMode(player);
-
-    settings.startMini = levelSettings
-        ? levelSettings->m_startMini
-        : (player && player->m_vehicleSize != 1.f);
-    settings.startUpsideDown = levelSettings
-        ? levelSettings->m_isFlipped
-        : (player && player->m_isUpsideDown);
+    // Read the effective spawn state after resetLevel(). A Start Position
+    // can override the level header's default mode, size, gravity and speed.
+    settings.startMode = playerMode(player);
+    settings.startMini = player && player->m_vehicleSize != 1.f;
+    settings.startUpsideDown = player && player->m_isUpsideDown;
 
     static constexpr double speeds[] = {0.9, 0.7, 1.1, 1.3, 1.6};
     int speedIndex = levelSettings ? static_cast<int>(levelSettings->m_startSpeed) : 0;
-    settings.startSpeed = speedIndex >= 0 && speedIndex < 5
-        ? speeds[speedIndex]
-        : (player ? std::max(0.7, std::min(1.6, static_cast<double>(player->m_playerSpeed))) : 0.9);
+    double configuredSpeed = speedIndex >= 0 && speedIndex < 5
+        ? speeds[speedIndex] : 0.9;
+    double liveSpeed = player ? static_cast<double>(player->m_playerSpeed) : configuredSpeed;
+    settings.startSpeed = liveSpeed >= 0.5 && liveSpeed <= 2.0
+        ? liveSpeed : configuredSpeed;
 
     settings.fixGravityBug = levelSettings && levelSettings->m_fixGravityBug;
     settings.fixRadiusCollision = levelSettings && levelSettings->m_fixRadiusCollision;
@@ -128,6 +121,8 @@ void fillSettings(
     if (layer->m_player2 || (levelSettings &&
         (levelSettings->m_startDual || levelSettings->m_twoPlayerMode)))
         addLimitation(report, "dual mode");
+    if (levelSettings && levelSettings->m_dynamicLevelHeight)
+        addLimitation(report, "dynamic level height");
     if (!levelSettings)
         addLimitation(report, "missing level settings");
 }
@@ -152,8 +147,12 @@ bool appendObject(
         return true;
     }
 
-    if (!kind && !isHazard && !isSolid)
+    if (!kind && !isHazard && !isSolid) {
+        if (typeinfo_cast<EffectGameObject*>(object) ||
+            typeinfo_cast<RingObject*>(object))
+            addLimitation(report, "unmapped interactive objects");
         return true;
+    }
 
     ObjectRecord record{};
     record.index = static_cast<int32_t>(records.size());
@@ -176,6 +175,10 @@ bool appendObject(
         record.category = 1;
     }
 
+    if (record.type == 1) {
+        if (auto* effect = typeinfo_cast<EffectGameObject*>(object))
+            record.freeMode = effect->m_cameraIsFreeMode;
+    }
     if (record.type == 19 || record.type == 20)
         addLimitation(report, "teleport mechanics");
     if (record.type == 15)

@@ -4,7 +4,7 @@
 
 #include "Projection.hpp"
 #include "GDSimLevelBuilder.hpp"
-#include "SimulatorPathProjection.hpp"
+#include "TickSimulationProjection.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -16,7 +16,7 @@ using namespace geode::prelude;
 // imported macro, timing sweep, or macro-derived classification remains.
 static visualgaps::gdlevelgen::Simulator g_gdSimulator;
 static visualgaps::gdlevelgen::LevelBuildReport g_gdBuildReport;
-static visualgaps::gdlevelgen::SimulatorPathProjection g_simulatorPathProjection;
+static visualgaps::gdlevelgen::TickSimulationProjection g_tickSimulationProjection;
 static void* g_gdSimulatorState = nullptr;
 static bool g_gdSimulatorHeld = false;
 static unsigned int g_gdPendingSteps = 0;
@@ -83,7 +83,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
 
         g_gdSimulator.reset();
-        g_simulatorPathProjection.clear();
+        g_tickSimulationProjection.clear();
         g_gdBuildReport = {};
         g_gdSimulatorHeld = false;
         g_gdPendingSteps = 0;
@@ -95,18 +95,21 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         )) {
             g_gdSimulatorState = g_gdSimulator.initialState();
 
-            if (g_gdBuildReport.fullySupported && m_player1) {
-                auto hitbox = m_player1->getObjectRect();
-                bool pathFound = g_simulatorPathProjection.build(
+            if (g_gdBuildReport.fullySupported) {
+                bool generated = g_tickSimulationProjection.build(
                     g_gdSimulator,
                     static_cast<double>(m_levelLength),
-                    hitbox.size,
-                    g_gdBuildReport.fullySupported
+                    g_gdBuildReport.fullySupported,
+                    12000, 900, 0.22, 60000
                 );
                 log::info(
-                    "Visual Gaps simulator path: passed={}, samples={}",
-                    pathFound,
-                    g_simulatorPathProjection.samples().size()
+                    "Visual Gaps tick simulation: generated={}, ticks={}, frontierPeak={}, safeRegions={}, lethalRegions={}, complete={}",
+                    generated,
+                    g_tickSimulationProjection.ticksSimulated(),
+                    g_tickSimulationProjection.frontierPeak(),
+                    g_tickSimulationProjection.safeRegions().size(),
+                    g_tickSimulationProjection.lethalRegions().size(),
+                    g_tickSimulationProjection.completed()
                 );
             }
 
@@ -246,20 +249,25 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         updateHitboxHistory();
 
-        // The single simulator path is shown only when the level is marked
-        // fully supported. It is not a multi-branch reachable-area prediction.
+        // Both overlays are derived from the same tick-by-tick branch search:
+        // alive states form the green corridor; collision/death states form red.
         const bool refreshRegions =
             (++m_fields->regionRefreshCounter % 3u) == 0u;
         if (refreshRegions) {
             m_fields->projection.clearRegions();
 
             std::vector<CCRect> safeRects;
-            if (g_simulatorPathProjection.passed()) {
-                safeRects.reserve(g_simulatorPathProjection.samples().size());
-                for (auto const& objectRect : g_simulatorPathProjection.samples())
-                    safeRects.push_back(objectRectToPlayLayer(objectRect));
-            }
+            safeRects.reserve(g_tickSimulationProjection.safeRegions().size());
+            for (auto const& rect : g_tickSimulationProjection.safeRegions())
+                safeRects.push_back(objectRectToPlayLayer(rect));
+
+            std::vector<CCRect> lethalRects;
+            lethalRects.reserve(g_tickSimulationProjection.lethalRegions().size());
+            for (auto const& rect : g_tickSimulationProjection.lethalRegions())
+                lethalRects.push_back(objectRectToPlayLayer(rect));
+
             m_fields->projection.drawSafeSamples(safeRects);
+            m_fields->projection.drawLethalSamples(lethalRects);
         }
 
         std::vector<CCRect> trail;
@@ -268,8 +276,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             trail.push_back(objectRectToPlayLayer(objectRect));
         m_fields->projection.drawHitboxTrail(trail);
 
-        // Red hazard projections are intentionally disabled until they can
-        // be generated from the same tick-by-tick physics simulation.
+        // Keep the fixed blue player box and historical blue hitbox trail separate.
         drawPlayerProjection();
     }
 };

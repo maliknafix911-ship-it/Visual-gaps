@@ -10,8 +10,12 @@ PhysicsSimulator::PhysicsSimulator(
     if (gd_abi_version() != 2)
         return;
 
+    // gd_level_new uses pointer-range assignment; provide a valid dummy
+    // pointer for an empty vector rather than null pointer arithmetic.
+    VGSimObjectRecord emptyRecord{};
+    auto const* data = objects.empty() ? &emptyRecord : objects.data();
     m_level = gd_level_new(
-        objects.empty() ? nullptr : objects.data(),
+        data,
         static_cast<int>(objects.size()),
         &settings
     );

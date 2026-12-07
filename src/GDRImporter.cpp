@@ -94,8 +94,9 @@ private:
     template<class T> bool readBE(T& value) {
         uint8_t bytes[sizeof(T)];
         if (!m_in.read(reinterpret_cast<char*>(bytes), sizeof(T))) return false;
-        value = 0;
-        for (uint8_t b : bytes) value = static_cast<T>((value << 8) | b);
+        uint64_t bits = 0;
+        for (uint8_t b : bytes) bits = (bits << 8) | b;
+        value = static_cast<T>(bits);
         return true;
     }
     template<class T> bool skipLength() {

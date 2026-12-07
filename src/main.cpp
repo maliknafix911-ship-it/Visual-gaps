@@ -33,6 +33,15 @@ static unsigned int g_gdPendingSteps = 0;
 static uint64_t g_gdSimulatorTicks = 0;
 static float g_gdSimulatorMaxPositionError = 0.f;
 static uint64_t g_gdSimulatorComparisons = 0;
+
+static void markGDSimulatorUnsupported(char const* reason) {
+    g_gdBuildReport.fullySupported = false;
+    if (g_gdBuildReport.limitations.find(reason) == std::string::npos) {
+        if (!g_gdBuildReport.limitations.empty())
+            g_gdBuildReport.limitations += ", ";
+        g_gdBuildReport.limitations += reason;
+    }
+}
 static SimulationTrace g_simulationTrace;
 static constexpr char const* LAST_MACRO_FILE = "visual-gaps-last-run.vgaps";
 static constexpr char const* GDR_IMPORT_FILE = "xdBot-import.gdr";
@@ -331,8 +340,12 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
         GJBaseGameLayer::handleButton(down, button, isPlayer1);
 
-        if (isPlayer1 && button == 1)
-            g_gdSimulatorHeld = down;
+        if (isPlayer1) {
+            if (button == 1)
+                g_gdSimulatorHeld = down;
+            else
+                markGDSimulatorUnsupported("unmodeled button input");
+        }
 
         if (
             isPlayer1 &&
@@ -377,16 +390,10 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             g_macroInjecting = true;
 
             for (auto const& input : inputs) {
-                if (input.button == 1) {
+                if (input.button == 1)
                     g_gdSimulatorHeld = input.pressed;
-                } else {
-                    g_gdBuildReport.fullySupported = false;
-                    if (g_gdBuildReport.limitations.find("unmodeled button input") == std::string::npos) {
-                        if (!g_gdBuildReport.limitations.empty())
-                            g_gdBuildReport.limitations += ", ";
-                        g_gdBuildReport.limitations += "unmodeled button input";
-                    }
-                }
+                else
+                    markGDSimulatorUnsupported("unmodeled button input");
 
                 if (
                     input.pressed &&

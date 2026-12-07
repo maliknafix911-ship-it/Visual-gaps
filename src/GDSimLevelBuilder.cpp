@@ -56,7 +56,8 @@ int slopeDirection(bool flipX, bool flipY, double rotation) {
     return directions[flipX ? 1 : 0][flipY ? 1 : 0][column];
 }
 
-bool inList(std::vector<GameObject*> const& list, GameObject* object) {
+template <class Container>
+bool inList(Container const& list, GameObject* object) {
     return std::find(list.begin(), list.end(), object) != list.end();
 }
 

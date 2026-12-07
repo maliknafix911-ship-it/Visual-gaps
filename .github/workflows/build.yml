@@ -8,6 +8,7 @@ on:
       - main
       - fix/full-hitbox-history-trail
       - integrate/gd-levelgen-physics
+      - remove/macro-systems
 
 jobs:
   build:

@@ -9,6 +9,7 @@ using namespace geode::prelude;
 struct ScannedObject {
     int objectID = 0;
     CCRect rect;
+    GameObject* source = nullptr; // borrowed from the active level object array
     bool isLethal = false;
 };
 
@@ -20,20 +21,16 @@ public:
     std::vector<ScannedObject> const& getObjects() const;
     std::vector<ScannedObject> getHazards() const;
 
-    std::vector<CCRect> getDangerRegions(
-        float padding = 24.f
-    ) const;
+    std::vector<CCRect> getDangerRegions(float padding = 24.f) const;
 
-    // Expand each obstacle by the player's half-width/half-height.
-    // This is a Minkowski sum: collision testing can then use the
-    // player's center while accounting for the complete player hitbox.
+    // Hitzones-style point-player projection using the real player OBB,
+    // object OBBs, and Geometry Dash circle collision settings.
     std::vector<std::vector<CCPoint>> getDangerPolygons(
-        float playerHalfWidth,
-        float playerHalfHeight,
+        PlayerObject* player,
+        bool fixRadiusCollision,
         float extraPadding = 0.f
     ) const;
 
-    // Approximate hazard-free cells, not verified safe ground.
     std::vector<CCRect> getHazardFreeCells(
         CCRect const& area,
         float padding = 12.f,

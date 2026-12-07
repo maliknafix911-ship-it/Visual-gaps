@@ -40,3 +40,12 @@ add_subdirectory(
 )
 
 setup_geode_mod(${PROJECT_NAME})
+
+# The vendored gd-levelgen simulator depends on strict IEEE floating-point
+# operation ordering for parity with its Python reference implementation.
+set(VG_GDSIM_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/gdlevelgen/gdsim.cpp")
+if (MSVC)
+    set_source_files_properties("${VG_GDSIM_SOURCE}" PROPERTIES COMPILE_OPTIONS "/fp:precise")
+else()
+    set_source_files_properties("${VG_GDSIM_SOURCE}" PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-fno-fast-math")
+endif()

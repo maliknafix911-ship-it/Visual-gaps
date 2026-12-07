@@ -23,7 +23,38 @@ arbitrary rectangles.
   session/checkpoints and is not a drop-in callback that yields every branch's
   player rectangle.
 
-## Required integration seam
+## Implemented analyzer-side capture patch
+
+A pinned, modified source copy is now stored at
+`third_party/guccibot-framewindow/`. Its `FrameWindowAnalyzer::stepToward`
+records the actual player state immediately after each completed physics step.
+The patch writes both players' positions and hitbox rectangles to a per-run CSV
+inside the Geode save directory:
+
+`frame-projections/frame-counter-positions-<timestamp>.csv`
+
+The CSV includes run generation, analyzer leg, stage, phase, shift mode, input
+index and original input frame, signed shift slots, sub-tick resolution, target
+frame, current tick, player slot, position, hitbox edges, velocity, gamemode,
+gravity orientation, grounded/alive state and mini-size state.
+
+To avoid gaps in the projected path, the patched analyzer disables batched
+physics stepping while trace capture is enabled. This deliberately trades
+analysis speed for one sample per simulated tick. The stream is flushed every
+512 player samples and closed on every analyzer finish/cancel path.
+
+Stage values are the analyzer's enum order: Idle, Capture, ResolveSetup,
+Advance, Snapshot, Probe, Recover, Rewind, Dependent, Suggest, Finish.
+Phase values: Nominal, Earlier, Later, Subframe.
+Shift mode values: Retime, Buffer, Steer.
+
+This is an actual source modification to the pinned analyzer copy. It is not
+yet part of a buildable Visual Gaps binary: the current Visual Gaps branch does
+not yet contain the Geode project scaffold or the GucciBot/Silicate runtime
+dependencies needed to compile this upstream analyzer. The capture patch must
+be integrated with those runtime APIs before it can run in-game.
+
+## Required renderer integration seam
 
 1. Hook the analyzer at the exact point each timing branch starts, advances one
    settled physics tick, and ends. Assign a stable branch id and record the
@@ -49,11 +80,12 @@ arbitrary rectangles.
 
 ## Important limitation
 
-The analyzer's visible `FrameWindowMark` gives timing bands and a position
-anchor. It does not by itself expose every simulated position for every
-retimed branch. The branch capture hook is the essential missing integration.
-Do not claim full spatial projections until this hook is wired into the
-analyzer's simulation loop and verified against a recorded run.
+The analyzer's `FrameWindowMark` remains a timing-window result, not a full
+trajectory. The patched analyzer now saves the actual per-tick states for each
+simulation leg. The next missing step is to consume the CSV (or expose the same
+records directly in memory) in Visual Gaps' renderer, associate each leg with
+its final survival/recovery verdict, and verify the coordinate transform in a
+real level.
 
 ## gdsolver's role
 

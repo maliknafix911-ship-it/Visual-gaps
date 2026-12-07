@@ -41,6 +41,11 @@ struct StateView {
     int32_t activated[128];
     double speedLog[3 * 64];
 };
+struct ReachabilitySample {
+    double x = 0.0, y = 0.0;
+    int64_t tick = 0;
+    int32_t mode = 0, mini = 0, dead = 0;
+};
 struct SearchOutput {
     int32_t passed, ticks, frontierPeak, inputCount;
     double maxX;
@@ -76,6 +81,11 @@ public:
     void* initialState() const;
     void* step(void* state, bool held) const;
     bool readState(void* state, StateView& output) const;
+    bool simulateReachability(
+        double goalX, int maxTicks, int maxFrontier, double timeLimit,
+        int maxSamples, std::vector<ReachabilitySample>& samples,
+        int& ticksSimulated, int& frontierPeak, bool& completed
+    ) const;
     bool findPath(
         double goalX, int maxTicks, int inputPeriod, int maxFrontier,
         double timeLimit, bool useBuckets, SearchOutput& output,

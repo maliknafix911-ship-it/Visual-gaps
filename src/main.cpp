@@ -11,6 +11,7 @@
 #include "PhysicsState.hpp"
 #include "SimulationTrace.hpp"
 #include "ReachabilityEngine.hpp"
+#include "GDSimLevelBuilder.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,17 @@
 using namespace geode::prelude;
 
 static bool g_macroInjecting = false;
+
+// Embedded gd-levelgen simulator. It is advanced alongside the real game and
+// compared against live player states before its results are trusted.
+static visualgaps::gdlevelgen::Simulator g_gdSimulator;
+static visualgaps::gdlevelgen::LevelBuildReport g_gdBuildReport;
+static void* g_gdSimulatorState = nullptr;
+static bool g_gdSimulatorHeld = false;
+static unsigned int g_gdPendingSteps = 0;
+static uint64_t g_gdSimulatorTicks = 0;
+static float g_gdSimulatorMaxPositionError = 0.f;
+static uint64_t g_gdSimulatorComparisons = 0;
 static SimulationTrace g_simulationTrace;
 static constexpr char const* LAST_MACRO_FILE = "visual-gaps-last-run.vgaps";
 static constexpr char const* GDR_IMPORT_FILE = "xdBot-import.gdr";
@@ -319,6 +331,9 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
         GJBaseGameLayer::handleButton(down, button, isPlayer1);
 
+        if (isPlayer1 && button == 1)
+            g_gdSimulatorHeld = down;
+
         if (
             isPlayer1 &&
             !g_macroInjecting &&
@@ -394,6 +409,8 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         // The game advances its command index only for positive-dt steps.
         // Keep macro time and snapshots aligned with those real physics steps.
         if (dt > 0.f) {
+            g_gdPendingSteps += isHalfTick ? 1u : 2u;
+
             if (recording || playbackWasActive)
                 advanceMacroTick(isHalfTick ? 1 : 2);
 
@@ -662,6 +679,35 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         PlayLayer::resetLevel();
 
+        if (g_gdSimulatorState) {
+            g_gdSimulator.freeState(g_gdSimulatorState);
+            g_gdSimulatorState = nullptr;
+        }
+        g_gdSimulator.reset();
+        g_gdBuildReport = {};
+        g_gdSimulatorHeld = false;
+        g_gdPendingSteps = 0;
+        g_gdSimulatorTicks = 0;
+        g_gdSimulatorMaxPositionError = 0.f;
+        g_gdSimulatorComparisons = 0;
+
+        if (visualgaps::gdlevelgen::LevelBuilder::build(
+            this, m_player1, g_gdSimulator, g_gdBuildReport
+        )) {
+            g_gdSimulatorState = g_gdSimulator.initialState();
+            if (!g_gdSimulatorState)
+                g_gdBuildReport.fullySupported = false;
+            log::info(
+                "Visual Gaps gd-levelgen: {} objects, supported={}, limitations={}",
+                g_gdBuildReport.objectCount,
+                g_gdBuildReport.fullySupported,
+                g_gdBuildReport.limitations
+            );
+        } else {
+            log::warn("Visual Gaps gd-levelgen: could not construct level simulator ({})",
+                g_gdBuildReport.limitations);
+        }
+
         m_fields->scanner.clear();
         m_fields->reachability.clear();
         m_fields->reachability2.clear();
@@ -809,6 +855,49 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
+
+        if (g_gdSimulatorState && g_gdPendingSteps > 0) {
+            unsigned int steps = g_gdPendingSteps;
+            g_gdPendingSteps = 0;
+            for (unsigned int i = 0; i < steps; ++i) {
+                void* next = g_gdSimulator.step(
+                    g_gdSimulatorState, g_gdSimulatorHeld
+                );
+                if (!next) {
+                    g_gdSimulator.freeState(g_gdSimulatorState);
+                    g_gdSimulatorState = nullptr;
+                    log::warn("Visual Gaps gd-levelgen stopped producing states");
+                    break;
+                }
+                g_gdSimulator.freeState(g_gdSimulatorState);
+                g_gdSimulatorState = next;
+                ++g_gdSimulatorTicks;
+            }
+
+            if (g_gdSimulatorState && m_player1 && g_gdSimulatorTicks > 0 &&
+                g_gdSimulatorTicks % 60 == 0) {
+                visualgaps::gdlevelgen::StateView simulated{};
+                if (g_gdSimulator.readState(g_gdSimulatorState, simulated)) {
+                    auto actual = m_player1->getPosition();
+                    float error = std::hypot(
+                        static_cast<float>(simulated.x - actual.x),
+                        static_cast<float>(simulated.y - actual.y)
+                    );
+                    g_gdSimulatorMaxPositionError =
+                        std::max(g_gdSimulatorMaxPositionError, error);
+                    ++g_gdSimulatorComparisons;
+
+                    if (g_gdSimulatorTicks % 240 == 0) {
+                        log::info(
+                            "Visual Gaps gd-levelgen check: tick={}, position error={:.3f}, max={:.3f}, supported={}",
+                            g_gdSimulatorTicks, error,
+                            g_gdSimulatorMaxPositionError,
+                            g_gdBuildReport.fullySupported
+                        );
+                    }
+                }
+            }
+        }
 
         if (g_autoSweepActive && g_autoSweepPending) {
             beginNextAutoSweep();

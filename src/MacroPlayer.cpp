@@ -1,4 +1,5 @@
 #include "MacroPlayer.hpp"
+#include "GDRImporter.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -19,7 +20,7 @@ bool MacroPlayer::load(std::string const& filename) {
         return false;
 
     auto path = geode::Mod::get()->getSaveDir() / filename;
-    std::ifstream file(path.string());
+    std::ifstream file(path.string(), std::ios::binary);
 
     if (!file.is_open())
         return false;
@@ -31,8 +32,18 @@ bool MacroPlayer::load(std::string const& filename) {
         return false;
 
     const bool version2 = line == "VGAPSM2";
-    if (!version2 && line != "VGAPSM1")
-        return false;
+    if (!version2 && line != "VGAPSM1") {
+        // Non-Visual-Gaps files are treated as xdBot MessagePack .gdr files.
+        file.clear();
+        file.seekg(0);
+        if (!importXdBotGDR(file, loaded))
+            return false;
+        m_data = std::move(loaded);
+        rebuildSchedule();
+        m_nextInput = 0;
+        m_playing = false;
+        return true;
+    }
 
     loaded.version = version2 ? 2 : 1;
     bool foundLevel = false;

@@ -6,6 +6,11 @@
 #include <vector>
 
 struct GapSample {
+    // Index of the press event in MacroData::inputs. This keeps timing
+    // windows separate for each input instead of mixing every click together.
+    std::size_t inputIndex = static_cast<std::size_t>(-1);
+    uint64_t baselineTick = 0;
+    int timingOffset = 0;
     uint64_t clickTick = 0;
 
     float x = 0.f;
@@ -27,14 +32,26 @@ struct GapSample {
 enum class GapResult {
     Unverified,
     Safe,
-    Lethal
+    Lethal,
+    Diverged
+};
+
+struct InputFrameWindow {
+    int firstOffset = 0;
+    int lastOffset = 0;
+    GapResult result = GapResult::Unverified;
+    std::size_t testedSamples = 0;
 };
 
 class GapAnalyzer {
 public:
     void clear();
 
-    void beginAttempt();
+    void beginAttempt(
+        std::size_t inputIndex = static_cast<std::size_t>(-1),
+        uint64_t baselineTick = 0,
+        int timingOffset = 0
+    );
     void cancelAttempt();
 
     void noteClick(
@@ -49,10 +66,17 @@ public:
     );
 
     bool isAttemptActive() const;
+    bool hasClick() const;
+    uint64_t getCurrentClickTick() const;
+    void markRouteRecovered();
 
     void addSample(GapSample const& sample);
 
     std::vector<GapSample> const& getSamples() const;
+
+    // Consecutive tested timing offsets for one recorded input. Unknown
+    // offsets are deliberately not filled in or assumed safe.
+    std::vector<InputFrameWindow> getFrameWindows(std::size_t inputIndex) const;
 
     bool isSafe(GapSample const& sample) const;
 
@@ -61,6 +85,7 @@ public:
     std::vector<GapSample> getSafeSamples() const;
 
     std::vector<GapSample> getLethalSamples() const;
+    std::vector<GapSample> getUnsafeSamples() const;
 
     bool getTestedTickRange(
         uint64_t& firstTick,
@@ -76,6 +101,7 @@ private:
 
     bool m_attemptActive = false;
     bool m_hasClick = false;
+    bool m_routeRecovered = false;
 };
 
 GapAnalyzer& getGapAnalyzer();

@@ -1,4 +1,3 @@
-
 #include "CollisionScanner.hpp"
 
 #include <algorithm>
@@ -6,286 +5,242 @@
 #include <utility>
 
 namespace {
-
 CCRect paddedRect(CCRect const& rect, float padding) {
     return CCRect(
-        rect.getMinX() - padding,
-        rect.getMinY() - padding,
-        rect.size.width + padding * 2.f,
-        rect.size.height + padding * 2.f
+        rect.getMinX() - padding, rect.getMinY() - padding,
+        rect.size.width + padding * 2.f, rect.size.height + padding * 2.f
     );
 }
 
 bool overlaps(CCRect const& a, CCRect const& b) {
-    return
-        a.getMinX() < b.getMaxX() &&
-        a.getMaxX() > b.getMinX() &&
-        a.getMinY() < b.getMaxY() &&
-        a.getMaxY() > b.getMinY();
+    return a.getMinX() < b.getMaxX() && a.getMaxX() > b.getMinX() &&
+        a.getMinY() < b.getMaxY() && a.getMaxY() > b.getMinY();
 }
 
-std::vector<CCPoint> makeHazardPolygon(
-    ScannedObject const& object,
-    float padding
-) {
-    CCRect rect = paddedRect(object.rect, padding);
-
-    float minX = rect.getMinX();
-    float maxX = rect.getMaxX();
-    float minY = rect.getMinY();
-    float maxY = rect.getMaxY();
-
-    float centerX = (minX + maxX) * 0.5f;
-    float centerY = (minY + maxY) * 0.5f;
-
-    bool isSaw =
-        object.objectID == 88 ||
-        object.objectID == 89 ||
-        object.objectID == 98 ||
-        (object.objectID >= 1705 && object.objectID <= 1707) ||
-        (object.objectID >= 1734 && object.objectID <= 1736) ||
-        (object.objectID >= 675 && object.objectID <= 677);
-
-    bool isSpike =
-        object.objectID == 8 ||
-        object.objectID == 103 ||
-        (object.objectID >= 177 && object.objectID <= 179) ||
-        (object.objectID >= 216 && object.objectID <= 218) ||
-        object.objectID == 392 ||
-        object.objectID == 458;
-
-    std::vector<CCPoint> points;
-
-    if (isSaw) {
-        float rx = (maxX - minX) * 0.5f;
-        float ry = (maxY - minY) * 0.5f;
-
-        for (int i = 0; i < 32; ++i) {
-            float angle = 6.28318530718f * i / 32.f;
-            float factor = (i % 2 == 0) ? 1.f : 0.82f;
-
-            points.push_back(ccp(
-                centerX + std::cos(angle) * rx * factor,
-                centerY + std::sin(angle) * ry * factor
+std::vector<CCPoint> makeHazardPolygon(ScannedObject const& object, CCSize padding) {
+    // First obtain the hazard's real collision footprint.
+    std::vector<CCPoint> source;
+    if (object.usesCircle && object.collisionRadius > 0.f) {
+        constexpr int segments = 64;
+        source.reserve(segments);
+        for (int i = 0; i < segments; ++i) {
+            const float angle = 6.28318530718f * static_cast<float>(i) /
+                                static_cast<float>(segments);
+            source.push_back(ccp(
+                object.circleCenter.x + std::cos(angle) * object.collisionRadius,
+                object.circleCenter.y + std::sin(angle) * object.collisionRadius
             ));
         }
-    }
-    else if (isSpike) {
-        points.push_back(ccp(minX, minY));
-        points.push_back(ccp(centerX, maxY));
-        points.push_back(ccp(maxX, minY));
-    }
-    else {
-        points.push_back(ccp(minX, minY));
-        points.push_back(ccp(minX, maxY));
-        points.push_back(ccp(maxX, maxY));
-        points.push_back(ccp(maxX, minY));
+    } else if (object.usesOrientedBox && object.collisionPolygon.size() == 4) {
+        source = object.collisionPolygon;
+    } else {
+        source = {
+            ccp(object.rect.getMinX(), object.rect.getMinY()),
+            ccp(object.rect.getMinX(), object.rect.getMaxY()),
+            ccp(object.rect.getMaxX(), object.rect.getMaxY()),
+            ccp(object.rect.getMaxX(), object.rect.getMinY())
+        };
     }
 
-    return points;
+    // Minkowski sum: every hazard point + every corner of the player's
+    // axis-aligned hitbox. The resulting polygon describes forbidden PLAYER
+    // CENTRE positions, not merely the original hazard's sprite/collision box.
+    std::vector<CCPoint> expanded;
+    expanded.reserve(source.size() * 4);
+    for (auto const& point : source) {
+        expanded.push_back(ccp(point.x - padding.width, point.y - padding.height));
+        expanded.push_back(ccp(point.x - padding.width, point.y + padding.height));
+        expanded.push_back(ccp(point.x + padding.width, point.y - padding.height));
+        expanded.push_back(ccp(point.x + padding.width, point.y + padding.height));
+    }
+
+    auto cross = [](CCPoint const& origin, CCPoint const& a, CCPoint const& b) {
+        return (a.x - origin.x) * (b.y - origin.y) -
+               (a.y - origin.y) * (b.x - origin.x);
+    };
+    std::sort(expanded.begin(), expanded.end(), [](CCPoint const& a, CCPoint const& b) {
+        return a.x < b.x || (a.x == b.x && a.y < b.y);
+    });
+
+    std::vector<CCPoint> hull;
+    hull.reserve(expanded.size() * 2);
+    for (auto const& point : expanded) {
+        while (hull.size() >= 2 &&
+               cross(hull[hull.size() - 2], hull.back(), point) <= 0.f)
+            hull.pop_back();
+        hull.push_back(point);
+    }
+    const std::size_t lowerSize = hull.size();
+    for (auto it = expanded.rbegin() + 1; it != expanded.rend(); ++it) {
+        while (hull.size() > lowerSize &&
+               cross(hull[hull.size() - 2], hull.back(), *it) <= 0.f)
+            hull.pop_back();
+        hull.push_back(*it);
+    }
+    if (hull.size() > 1) hull.pop_back();
+    return hull;
 }
+} // namespace
 
-}
-
-// Hazard identification
-
-bool CollisionScanner::isHazardID(int id) const {
-    switch (id) {
-        case 8: case 103:
-        case 177: case 178: case 179:
-        case 216: case 217: case 218:
-        case 392: case 458:
-        case 88: case 89: case 98:
-        case 9: case 39: case 61:
-        case 243: case 244:
-        case 363: case 364: case 365: case 366:
-        case 367: case 368:
-        case 397: case 398: case 399:
-        case 421: case 422: case 446: case 447:
-        case 667: case 675: case 676: case 677:
-        case 720: case 768: case 989: case 991:
-        case 1705: case 1706: case 1707:
-        case 1708: case 1709: case 1710:
-        case 1711: case 1712: case 1713: case 1714:
-        case 1715: case 1716: case 1717: case 1718:
-        case 1719: case 1720: case 1721: case 1722:
-        case 1723: case 1724: case 1725: case 1726:
-        case 1727: case 1728: case 1729: case 1730:
-        case 1731: case 1732: case 1733:
-        case 1734: case 1735: case 1736:
-            return true;
-        default:
-            return false;
-    }
-}
-
-// Scanning
-
-void CollisionScanner::scan(
-    GJBaseGameLayer* layer,
-    CCRect const& area
-) {
+void CollisionScanner::scan(GJBaseGameLayer* layer, CCRect const& area) {
     m_objects.clear();
+    if (!layer) return;
 
-    if (!layer || !layer->m_objects)
-        return;
-
-    unsigned int count = layer->m_objects->count();
-
-    for (unsigned int i = 0; i < count; ++i) {
-        auto* object = static_cast<GameObject*>(
-            layer->m_objects->objectAtIndex(i)
-        );
-
-        if (!object)
-            continue;
+    // Keep the ordinary object scan for reachability/diagnostics, but do not
+    // rely on m_objects alone to discover lethal geometry. Geometry Dash
+    // maintains a dedicated collision list; scan it as well so hazards that
+    // are omitted/deferred in the general object array are still projected.
+    std::vector<GameObject*> scannedPointers;
+    auto appendObject = [&](GameObject* object, bool knownLethal) {
+        if (!object) return;
+        if (std::find(scannedPointers.begin(), scannedPointers.end(), object) !=
+            scannedPointers.end()) {
+            if (knownLethal) {
+                for (std::size_t i = 0; i < scannedPointers.size(); ++i) {
+                    if (scannedPointers[i] == object) {
+                        m_objects[i].isLethal = true;
+                        break;
+                    }
+                }
+            }
+            return;
+        }
 
         CCRect rect = object->getObjectRect();
+        if (rect.size.width <= 0.f || rect.size.height <= 0.f) return;
 
-        if (rect.size.width <= 0.f || rect.size.height <= 0.f)
-            continue;
+        // Rotated boxes and circular hazards can extend beyond the basic
+        // object rectangle. A modest broad-phase margin prevents them from
+        // flickering at the scan boundary; their exact footprint is built
+        // below from the live circle/OBB data.
+        if (!overlaps(paddedRect(rect, 64.f), area)) return;
 
-        if (!overlaps(rect, area))
-            continue;
-
+        scannedPointers.push_back(object);
         ScannedObject scanned;
         scanned.objectID = object->m_objectID;
         scanned.rect = rect;
-        scanned.isLethal = isHazardID(object->m_objectID);
+        scanned.isLethal = knownLethal;
 
-        m_objects.push_back(scanned);
+        scanned.collisionRadius = object->m_objectRadius;
+        if (scanned.collisionRadius > 0.f) {
+            scanned.collisionRadius *= std::max(object->m_scaleX, object->m_scaleY);
+            scanned.circleCenter = object->getRealPosition();
+            scanned.usesCircle = true;
+        } else {
+            scanned.usesOrientedBox = object->m_shouldUseOuterOb;
+            if (scanned.usesOrientedBox) {
+                if (auto* oriented = object->getOrientedBox()) {
+                    for (auto const& corner : oriented->m_corners)
+                        scanned.collisionPolygon.push_back(corner);
+                }
+            }
+        }
+        m_objects.push_back(std::move(scanned));
+    };
+
+    if (layer->m_objects) {
+        unsigned int count = layer->m_objects->count();
+        for (unsigned int i = 0; i < count; ++i) {
+            auto* object = static_cast<GameObject*>(layer->m_objects->objectAtIndex(i));
+            if (!object) continue;
+            const bool lethal = std::find(
+                layer->m_hazardCollisionObjects.begin(),
+                layer->m_hazardCollisionObjects.end(),
+                object
+            ) != layer->m_hazardCollisionObjects.end();
+            appendObject(object, lethal);
+        }
     }
+
+    // Supplemental authoritative pass over the game's live lethal-object
+    // list. This catches hazard instances not present in m_objects and
+    // upgrades any already-scanned instance to lethal.
+    for (auto* hazard : layer->m_hazardCollisionObjects)
+        appendObject(hazard, true);
 }
 
-void CollisionScanner::clear() {
-    m_objects.clear();
-}
+void CollisionScanner::clear() { m_objects.clear(); }
 
-std::vector<ScannedObject> const&
-CollisionScanner::getObjects() const {
+std::vector<ScannedObject> const& CollisionScanner::getObjects() const {
     return m_objects;
 }
 
-std::vector<ScannedObject>
-CollisionScanner::getHazards() const {
+std::vector<ScannedObject> CollisionScanner::getHazards() const {
     std::vector<ScannedObject> result;
-
-    for (auto const& object : m_objects) {
-        if (object.isLethal)
-            result.push_back(object);
-    }
-
+    for (auto const& object : m_objects)
+        if (object.isLethal) result.push_back(object);
     return result;
 }
 
-std::vector<CCRect> CollisionScanner::getDangerRegions(
-    float padding
-) const {
+std::vector<CCRect> CollisionScanner::getDangerRegions(float padding) const {
     std::vector<CCRect> result;
-
     for (auto const& object : m_objects) {
-        if (object.isLethal)
+        if (!object.isLethal) continue;
+        if (object.usesCircle) {
+            const float radius = object.collisionRadius + padding;
+            result.emplace_back(object.circleCenter.x - radius,
+                object.circleCenter.y - radius, radius * 2.f, radius * 2.f);
+        } else {
             result.push_back(paddedRect(object.rect, padding));
+        }
     }
-
     return result;
 }
-
-// Return individual hazard polygons. Never merge them with a convex hull.
 
 std::vector<std::vector<CCPoint>>
-CollisionScanner::getDangerPolygons(float padding) const {
+CollisionScanner::getDangerPolygons(CCSize padding) const {
     std::vector<std::vector<CCPoint>> result;
-
     for (auto const& object : m_objects) {
-        if (!object.isLethal)
-            continue;
-
+        if (!object.isLethal) continue;
         auto polygon = makeHazardPolygon(object, padding);
-
-        if (polygon.size() >= 3)
-            result.push_back(std::move(polygon));
+        if (polygon.size() >= 3) result.push_back(std::move(polygon));
     }
-
     return result;
 }
 
-// Grid approximation of space not intersecting detected hazards.
-
 std::vector<CCRect> CollisionScanner::getHazardFreeCells(
-    CCRect const& area,
-    float padding,
-    float cellSize
+    CCRect const& area, float padding, float cellSize
 ) const {
     std::vector<CCRect> result;
-
-    if (cellSize < 4.f)
-        cellSize = 4.f;
-
-    if (area.size.width <= 0.f || area.size.height <= 0.f)
-        return result;
+    if (cellSize < 4.f) cellSize = 4.f;
+    if (area.size.width <= 0.f || area.size.height <= 0.f) return result;
 
     std::vector<CCRect> hazards;
-
     for (auto const& object : m_objects) {
-        if (object.isLethal)
+        if (!object.isLethal) continue;
+        if (object.usesCircle) {
+            const float radius = object.collisionRadius + padding;
+            hazards.emplace_back(object.circleCenter.x - radius,
+                object.circleCenter.y - radius, radius * 2.f, radius * 2.f);
+        } else {
             hazards.push_back(paddedRect(object.rect, padding));
+        }
     }
 
-    int columns = static_cast<int>(
-        std::ceil(area.size.width / cellSize)
-    );
-
-    int rows = static_cast<int>(
-        std::ceil(area.size.height / cellSize)
-    );
-
-    // Bound work if an unusually large scan area is supplied.
-    columns = std::min(columns, 160);
-    rows = std::min(rows, 100);
-
+    int columns = std::min(160, static_cast<int>(std::ceil(area.size.width / cellSize)));
+    int rows = std::min(100, static_cast<int>(std::ceil(area.size.height / cellSize)));
     for (int y = 0; y < rows; ++y) {
         for (int x = 0; x < columns; ++x) {
             float left = area.getMinX() + x * cellSize;
             float bottom = area.getMinY() + y * cellSize;
-
-            CCRect cell(
-                left,
-                bottom,
+            CCRect cell(left, bottom,
                 std::min(cellSize, area.getMaxX() - left),
-                std::min(cellSize, area.getMaxY() - bottom)
-            );
-
+                std::min(cellSize, area.getMaxY() - bottom));
             bool blocked = false;
-
             for (auto const& hazard : hazards) {
-                if (overlaps(cell, hazard)) {
-                    blocked = true;
-                    break;
-                }
+                if (overlaps(cell, hazard)) { blocked = true; break; }
             }
-
-            if (!blocked)
-                result.push_back(cell);
+            if (!blocked) result.push_back(cell);
         }
     }
-
     return result;
 }
 
-// Counts
-
-std::size_t CollisionScanner::getObjectCount() const {
-    return m_objects.size();
-}
+std::size_t CollisionScanner::getObjectCount() const { return m_objects.size(); }
 
 std::size_t CollisionScanner::getHazardCount() const {
     std::size_t count = 0;
-
-    for (auto const& object : m_objects) {
-        if (object.isLethal)
-            ++count;
-    }
-
+    for (auto const& object : m_objects)
+        if (object.isLethal) ++count;
     return count;
 }

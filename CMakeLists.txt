@@ -40,3 +40,11 @@ add_subdirectory(
 )
 
 setup_geode_mod(${PROJECT_NAME})
+
+
+# gd-levelgen's C++ core must preserve the floating-point operation order
+# used by its Python reference implementation.
+set_source_files_properties(
+    src/third_party/gdlevelgen/gdsim.cpp
+    PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-fno-fast-math"
+)

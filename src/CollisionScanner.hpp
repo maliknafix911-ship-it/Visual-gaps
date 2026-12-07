@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <Geode/Geode.hpp>
@@ -10,6 +9,11 @@ using namespace geode::prelude;
 struct ScannedObject {
     int objectID = 0;
     CCRect rect;
+    std::vector<CCPoint> collisionPolygon;
+    CCPoint circleCenter = CCPointZero;
+    float collisionRadius = 0.f;
+    bool usesCircle = false;
+    bool usesOrientedBox = false;
     bool isLethal = false;
 };
 
@@ -26,7 +30,7 @@ public:
     ) const;
 
     std::vector<std::vector<CCPoint>> getDangerPolygons(
-        float padding = 12.f
+        CCSize padding = CCSize(12.f, 12.f)
     ) const;
 
     // Approximate hazard-free cells, not verified safe ground.
@@ -41,6 +45,4 @@ public:
 
 private:
     std::vector<ScannedObject> m_objects;
-
-    bool isHazardID(int objectID) const;
 };

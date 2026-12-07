@@ -10,6 +10,8 @@ class Projection {
 public:
     bool init(CCNode* parent);
     void clear();
+    void clearFrame();
+    void clearRegions();
 
     void drawLethal(CCRect const& rect);
     void drawSafe(CCRect const& rect);
@@ -19,7 +21,10 @@ public:
     void drawSafeRegions(std::vector<CCRect> const& regions);
 
     void drawLethalPolygon(std::vector<CCPoint> const& points);
+    void drawLethalPolygons(std::vector<std::vector<CCPoint>> const& polygons);
     void drawSafePolygon(std::vector<CCPoint> const& points);
+    void drawSafeSamples(std::vector<CCRect> const& samples);
+    void drawLethalSamples(std::vector<CCRect> const& samples);
 
     void drawHitboxTrail(std::vector<CCRect> const& history);
 

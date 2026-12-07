@@ -409,7 +409,8 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
         // The game advances its command index only for positive-dt steps.
         // Keep macro time and snapshots aligned with those real physics steps.
         if (dt > 0.f) {
-            g_gdPendingSteps += isHalfTick ? 1u : 2u;
+            if (g_gdSimulatorState)
+                g_gdPendingSteps += isHalfTick ? 1u : 2u;
 
             if (recording || playbackWasActive)
                 advanceMacroTick(isHalfTick ? 1 : 2);

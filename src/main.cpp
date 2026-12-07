@@ -480,7 +480,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
 
         auto& player = getMacroPlayer();
-        if (!player.load(LAST_MACRO_FILE)) {
+        if (!loadSelectedMacro(player)) {
             g_autoSweepActive = false;
             g_autoSweepPending = false;
             FLAlertLayer::create("Visual Gaps", "Could not reload the saved recording.", "OK")->show();
@@ -529,7 +529,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             saveLastMacro();
 
         auto& player = getMacroPlayer();
-        if (!player.load(LAST_MACRO_FILE)) {
+        if (!loadSelectedMacro(player)) {
             FLAlertLayer::create("Visual Gaps", "Record a run first using REC.", "OK")->show();
             return;
         }
@@ -596,7 +596,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
     void onVGPlay(CCObject*) {
         if (getMacroRecorder().isRecording()) saveLastMacro();
         auto& player = getMacroPlayer();
-        if (!player.load(LAST_MACRO_FILE)) {
+        if (!loadSelectedMacro(player)) {
             FLAlertLayer::create("Visual Gaps", "No saved recording found. Press REC and record a run first.", "OK")->show();
             return;
         }
@@ -608,7 +608,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
     void startVGTimingTest(int offset) {
         if (getMacroRecorder().isRecording()) saveLastMacro();
         auto& player = getMacroPlayer();
-        if (!player.load(LAST_MACRO_FILE)) {
+        if (!loadSelectedMacro(player)) {
             FLAlertLayer::create("Visual Gaps", "Record a run first using REC.", "OK")->show();
             return;
         }
@@ -639,7 +639,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
     }
     void onVGNextClick(CCObject*) {
         auto& player = getMacroPlayer();
-        if (!player.load(LAST_MACRO_FILE)) {
+        if (!loadSelectedMacro(player)) {
             FLAlertLayer::create("Visual Gaps", "Record a run first using REC.", "OK")->show();
             return;
         }

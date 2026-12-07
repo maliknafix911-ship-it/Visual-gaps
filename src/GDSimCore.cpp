@@ -18,6 +18,7 @@ void gd_level_set_engine(
 void gd_level_free(void* level);
 void* gd_initial(void* level);
 void* gd_step(void* level, void* state, int held);
+int gd_reachability(void* level, double goalX, int maxTicks, int maxFrontier, double timeLimit, void* output, int outputCapacity, int* outputCount, int* ticksSimulated, int* frontierPeak, int* completed);
 void gd_state_free(void* state);
 int gd_state_view(void* level, void* state, void* output);
 int gd_find_path(
@@ -104,6 +105,35 @@ void* Simulator::step(void* state, bool held) const {
 
 bool Simulator::readState(void* state, StateView& output) const {
     return m_level && state && gd_state_view(m_level, state, &output) == 0;
+}
+
+bool Simulator::simulateReachability(
+    double goalX, int maxTicks, int maxFrontier, double timeLimit,
+    int maxSamples, std::vector<ReachabilitySample>& samples,
+    int& ticksSimulated, int& frontierPeak, bool& completed
+) const {
+    samples.clear();
+    ticksSimulated = 0;
+    frontierPeak = 0;
+    completed = false;
+    if (!m_level || maxTicks <= 0 || maxFrontier <= 0 || maxSamples <= 0)
+        return false;
+
+    samples.resize(static_cast<size_t>(maxSamples));
+    int count = 0;
+    int finished = 0;
+    int result = gd_reachability(
+        m_level, goalX, maxTicks, maxFrontier, timeLimit,
+        samples.data(), maxSamples, &count, &ticksSimulated,
+        &frontierPeak, &finished
+    );
+    if (result != 0 || count < 0 || count > maxSamples) {
+        samples.clear();
+        return false;
+    }
+    samples.resize(static_cast<size_t>(count));
+    completed = finished != 0;
+    return true;
 }
 
 bool Simulator::findPath(

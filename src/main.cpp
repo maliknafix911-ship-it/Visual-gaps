@@ -12,6 +12,7 @@
 #include "SimulationTrace.hpp"
 #include "ReachabilityEngine.hpp"
 #include "GDSimLevelBuilder.hpp"
+#include "SimulatorPathProjection.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,7 @@ static bool g_macroInjecting = false;
 // compared against live player states before its results are trusted.
 static visualgaps::gdlevelgen::Simulator g_gdSimulator;
 static visualgaps::gdlevelgen::LevelBuildReport g_gdBuildReport;
+static visualgaps::gdlevelgen::SimulatorPathProjection g_simulatorPathProjection;
 static void* g_gdSimulatorState = nullptr;
 static bool g_gdSimulatorHeld = false;
 static unsigned int g_gdPendingSteps = 0;
@@ -703,6 +705,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             g_gdSimulatorState = nullptr;
         }
         g_gdSimulator.reset();
+        g_simulatorPathProjection.clear();
         g_gdBuildReport = {};
         g_gdSimulatorHeld = false;
         g_gdPendingSteps = 0;
@@ -714,6 +717,15 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             this, m_player1, g_gdSimulator, g_gdBuildReport
         )) {
             g_gdSimulatorState = g_gdSimulator.initialState();
+            if (g_gdBuildReport.fullySupported && m_player1) {
+                auto hitbox = m_player1->getObjectRect();
+                bool pathFound = g_simulatorPathProjection.build(
+                    g_gdSimulator, static_cast<double>(m_levelLength),
+                    hitbox.size, g_gdBuildReport.fullySupported
+                );
+                log::info("Visual Gaps simulator path: passed={}, samples={}",
+                    pathFound, g_simulatorPathProjection.samples().size());
+            }
             if (!g_gdSimulatorState)
                 g_gdBuildReport.fullySupported = false;
             log::info(
@@ -1035,6 +1047,29 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         }
 
         m_fields->projection.drawLethalSamples(replayLethalRects);
+
+        // Convert the simulator-validated route from object-layer coordinates
+        // into PlayLayer coordinates before drawing it as a continuous green
+        // hitbox corridor. It never replaces the blue historical trail.
+        if (g_simulatorPathProjection.passed()) {
+            for (auto const& objectRect : g_simulatorPathProjection.samples()) {
+                CCPoint corners[4] = {
+                    objectPointToPlayLayer(ccp(objectRect.getMinX(), objectRect.getMinY())),
+                    objectPointToPlayLayer(ccp(objectRect.getMinX(), objectRect.getMaxY())),
+                    objectPointToPlayLayer(ccp(objectRect.getMaxX(), objectRect.getMaxY())),
+                    objectPointToPlayLayer(ccp(objectRect.getMaxX(), objectRect.getMinY()))
+                };
+                float minX = corners[0].x, maxX = corners[0].x;
+                float minY = corners[0].y, maxY = corners[0].y;
+                for (int i = 1; i < 4; ++i) {
+                    minX = std::min(minX, corners[i].x);
+                    maxX = std::max(maxX, corners[i].x);
+                    minY = std::min(minY, corners[i].y);
+                    maxY = std::max(maxY, corners[i].y);
+                }
+                replaySafeRects.emplace_back(minX, minY, maxX - minX, maxY - minY);
+            }
+        }
         m_fields->projection.drawSafeSamples(replaySafeRects);
 
         }

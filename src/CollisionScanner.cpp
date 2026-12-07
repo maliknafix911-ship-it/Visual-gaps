@@ -1,4 +1,5 @@
 #include "CollisionScanner.hpp"
+#include "HitboxGeometry.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -23,138 +24,20 @@ bool overlaps(CCRect const& a, CCRect const& b) {
         a.getMaxY() > b.getMinY();
 }
 
-float cross(CCPoint const& origin, CCPoint const& a, CCPoint const& b) {
-    return
-        (a.x - origin.x) * (b.y - origin.y) -
-        (a.y - origin.y) * (b.x - origin.x);
+VGOrientedBox makeAxisAlignedBox(const CCPoint& center, float halfWidth, float halfHeight) {
+    VGOrientedBox box;
+    box.center = center;
+    box.axisX = ccp(halfWidth, 0.f);
+    box.axisY = ccp(0.f, halfHeight);
+    return box;
 }
 
-// Convex hull of the Minkowski point cloud. Adding the four corners of
-// the player's half-extent rectangle to every obstacle vertex expands
-// the obstacle by the complete player hitbox.
-std::vector<CCPoint> convexHull(std::vector<CCPoint> points) {
-    if (points.size() <= 3)
-        return points;
-
-    std::sort(points.begin(), points.end(),
-        [](CCPoint const& a, CCPoint const& b) {
-            if (a.x != b.x) return a.x < b.x;
-            return a.y < b.y;
-        });
-
-    std::vector<CCPoint> hull;
-    for (auto const& point : points) {
-        while (hull.size() >= 2 &&
-            cross(hull[hull.size() - 2], hull.back(), point) <= 0.f) {
-            hull.pop_back();
-        }
-        hull.push_back(point);
-    }
-
-    std::size_t lowerSize = hull.size();
-    for (int i = static_cast<int>(points.size()) - 2; i >= 0; --i) {
-        auto const& point = points[static_cast<std::size_t>(i)];
-        while (hull.size() > lowerSize + 1 &&
-            cross(hull[hull.size() - 2], hull.back(), point) <= 0.f) {
-            hull.pop_back();
-        }
-        hull.push_back(point);
-    }
-
-    if (hull.size() > 1)
-        hull.pop_back();
-
-    return hull;
-}
-
-std::vector<CCPoint> expandForPlayer(
-    std::vector<CCPoint> const& obstacle,
-    float halfWidth,
-    float halfHeight
+void addPolygon(
+    std::vector<std::vector<CCPoint>>& output,
+    std::vector<CCPoint> polygon
 ) {
-    if (obstacle.size() < 3)
-        return {};
-
-    halfWidth = std::max(0.f, halfWidth);
-    halfHeight = std::max(0.f, halfHeight);
-
-    CCPoint offsets[4] = {
-        ccp(-halfWidth, -halfHeight),
-        ccp(-halfWidth, halfHeight),
-        ccp(halfWidth, halfHeight),
-        ccp(halfWidth, -halfHeight)
-    };
-
-    std::vector<CCPoint> cloud;
-    cloud.reserve(obstacle.size() * 4);
-
-    for (auto const& vertex : obstacle) {
-        for (auto const& offset : offsets)
-            cloud.push_back(ccp(vertex.x + offset.x, vertex.y + offset.y));
-    }
-
-    return convexHull(std::move(cloud));
-}
-
-std::vector<CCPoint> makeHazardPolygon(
-    ScannedObject const& object,
-    float padding
-) {
-    CCRect rect = paddedRect(object.rect, padding);
-
-    float minX = rect.getMinX();
-    float maxX = rect.getMaxX();
-    float minY = rect.getMinY();
-    float maxY = rect.getMaxY();
-
-    float centerX = (minX + maxX) * 0.5f;
-    float centerY = (minY + maxY) * 0.5f;
-
-    bool isSaw =
-        object.objectID == 88 ||
-        object.objectID == 89 ||
-        object.objectID == 98 ||
-        (object.objectID >= 1705 && object.objectID <= 1707) ||
-        (object.objectID >= 1734 && object.objectID <= 1736) ||
-        (object.objectID >= 675 && object.objectID <= 677);
-
-    bool isSpike =
-        object.objectID == 8 ||
-        object.objectID == 103 ||
-        (object.objectID >= 177 && object.objectID <= 179) ||
-        (object.objectID >= 216 && object.objectID <= 218) ||
-        object.objectID == 392 ||
-        object.objectID == 458;
-
-    std::vector<CCPoint> points;
-
-    if (isSaw) {
-        float rx = (maxX - minX) * 0.5f;
-        float ry = (maxY - minY) * 0.5f;
-
-        for (int i = 0; i < 32; ++i) {
-            float angle = 6.28318530718f * i / 32.f;
-            float factor = (i % 2 == 0) ? 1.f : 0.82f;
-
-            points.push_back(ccp(
-                centerX + std::cos(angle) * rx * factor,
-                centerY + std::sin(angle) * ry * factor
-            ));
-        }
-    }
-    else if (isSpike) {
-        points.push_back(ccp(minX, minY));
-        points.push_back(ccp(centerX, maxY));
-        points.push_back(ccp(maxX, minY));
-    }
-    else {
-        points.push_back(ccp(minX, minY));
-        points.push_back(ccp(minX, maxY));
-        points.push_back(ccp(maxX, maxY));
-        points.push_back(ccp(maxX, minY));
-    }
-
-    return points;
+    if (polygon.size() >= 3)
+        output.push_back(std::move(polygon));
 }
 
 } // namespace
@@ -209,17 +92,18 @@ void CollisionScanner::scan(
             continue;
 
         CCRect rect = object->getObjectRect();
-
         if (rect.size.width <= 0.f || rect.size.height <= 0.f)
             continue;
-
         if (!overlaps(rect, area))
             continue;
 
         ScannedObject scanned;
         scanned.objectID = object->m_objectID;
         scanned.rect = rect;
-        scanned.isLethal = isHazardID(object->m_objectID);
+        scanned.source = object;
+        scanned.isLethal =
+            object->m_objectType == GameObjectType::Hazard ||
+            isHazardID(object->m_objectID);
         m_objects.push_back(scanned);
     }
 }
@@ -251,25 +135,102 @@ std::vector<CCRect> CollisionScanner::getDangerRegions(float padding) const {
 }
 
 std::vector<std::vector<CCPoint>> CollisionScanner::getDangerPolygons(
-    float playerHalfWidth,
-    float playerHalfHeight,
+    PlayerObject* player,
+    bool fixRadiusCollision,
     float extraPadding
 ) const {
     std::vector<std::vector<CCPoint>> result;
 
-    for (auto const& object : m_objects) {
-        if (!object.isLethal)
+    if (!player)
+        return result;
+
+    CCRect playerHitbox = player->getObjectRect();
+    if (playerHitbox.size.width <= 0.f || playerHitbox.size.height <= 0.f)
+        return result;
+
+    const float halfWidth = playerHitbox.size.width * 0.5f;
+    const float halfHeight = playerHitbox.size.height * 0.5f;
+
+    VGOrientedBox playerBox = makeAxisAlignedBox(
+        player->getRealPosition(), halfWidth + extraPadding,
+        halfHeight + extraPadding
+    );
+
+    if (auto* playerObb = player->getOrientedBox()) {
+        playerBox = VGOrientedBox::fromOBB2D(*playerObb);
+
+        // Preserve the player's orientation while adding optional clearance.
+        auto expandAxis = [extraPadding](CCPoint axis) {
+            float length = std::sqrt(axis.x * axis.x + axis.y * axis.y);
+            if (length > 0.000001f)
+                return axis + axis / length * extraPadding;
+            return axis;
+        };
+        playerBox.axisX = expandAxis(playerBox.axisX);
+        playerBox.axisY = expandAxis(playerBox.axisY);
+    }
+
+    for (auto const& scanned : m_objects) {
+        if (!scanned.isLethal || !scanned.source)
             continue;
 
-        auto obstacle = makeHazardPolygon(object, extraPadding);
-        auto expanded = expandForPlayer(
-            obstacle,
-            playerHalfWidth,
-            playerHalfHeight
-        );
+        GameObject* object = scanned.source;
 
-        if (expanded.size() >= 3)
-            result.push_back(std::move(expanded));
+        // Hitzones' oriented outer-box path: calculate the Minkowski
+        // difference between the obstacle OBB and the player's OBB.
+        if (object->m_shouldUseOuterOb && object->getOrientedBox()) {
+            auto obstacleBox =
+                VGOrientedBox::fromOBB2D(*object->getOrientedBox());
+            addPolygon(result, vgMinkowskiDifference(obstacleBox, playerBox));
+            continue;
+        }
+
+        // Non-circular collision objects use their actual object rectangle,
+        // expanded by the player's complete collision extents.
+        if (object->m_objectRadius <= 0.f) {
+            CCRect expanded(
+                scanned.rect.origin - CCSize(halfWidth + extraPadding,
+                                             halfHeight + extraPadding),
+                scanned.rect.size + CCSize(
+                    2.f * (halfWidth + extraPadding),
+                    2.f * (halfHeight + extraPadding)
+                )
+            );
+            addPolygon(result, vgRectPolygon(expanded));
+            continue;
+        }
+
+        CCPoint center = object->getRealPosition();
+
+        // Respect Geometry Dash's "Fix Radius Collision" behavior.
+        if (fixRadiusCollision) {
+            addPolygon(result, vgCirclePolygon(
+                center,
+                object->m_objectRadius + halfWidth + extraPadding
+            ));
+            continue;
+        }
+
+        // Legacy radius collision: the player's rectangular corners are
+        // tested against the circular hazard. The point-player equivalent
+        // is four offset circles plus the player's center rectangle.
+        const float x = halfWidth;
+        const float y = halfHeight;
+
+        addPolygon(result, vgCirclePolygon(
+            center + ccp(-x, -y), object->m_objectRadius + extraPadding));
+        addPolygon(result, vgCirclePolygon(
+            center + ccp(-x, y), object->m_objectRadius + extraPadding));
+        addPolygon(result, vgCirclePolygon(
+            center + ccp(x, -y), object->m_objectRadius + extraPadding));
+        addPolygon(result, vgCirclePolygon(
+            center + ccp(x, y), object->m_objectRadius + extraPadding));
+
+        CCRect centerRect(
+            center - CCPoint(x + extraPadding, y + extraPadding),
+            CCSize(2.f * (x + extraPadding), 2.f * (y + extraPadding))
+        );
+        addPolygon(result, vgRectPolygon(centerRect));
     }
 
     return result;
@@ -284,7 +245,6 @@ std::vector<CCRect> CollisionScanner::getHazardFreeCells(
 
     if (cellSize < 4.f)
         cellSize = 4.f;
-
     if (area.size.width <= 0.f || area.size.height <= 0.f)
         return result;
 
@@ -305,8 +265,7 @@ std::vector<CCRect> CollisionScanner::getHazardFreeCells(
             float bottom = area.getMinY() + y * cellSize;
 
             CCRect cell(
-                left,
-                bottom,
+                left, bottom,
                 std::min(cellSize, area.getMaxX() - left),
                 std::min(cellSize, area.getMaxY() - bottom)
             );

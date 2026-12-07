@@ -248,6 +248,7 @@ bool LevelBuilder::build(
     if (objects.empty()) {
         report.fullySupported = false;
         report.limitations = "no collidable objects found";
+        return false;
     }
 
     report.objectCount = objects.size();

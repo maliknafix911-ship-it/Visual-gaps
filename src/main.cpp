@@ -23,6 +23,14 @@ using namespace geode::prelude;
 static bool g_macroInjecting = false;
 static SimulationTrace g_simulationTrace;
 static constexpr char const* LAST_MACRO_FILE = "visual-gaps-last-run.vgaps";
+static constexpr char const* GDR_IMPORT_FILE = "xdBot-import.gdr";
+static bool g_useGDRImport = false;
+
+static bool loadSelectedMacro(MacroPlayer& player) {
+    return g_useGDRImport
+        ? player.load(GDR_IMPORT_FILE)
+        : player.load(LAST_MACRO_FILE);
+}
 static size_t g_selectedClickOrdinal = 0;
 static bool g_autoSweepActive = false;
 static bool g_autoSweepPending = false;
@@ -446,6 +454,7 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
             item->setPosition(ccp(x, 48.f));
             controls->addChild(item);
         };
+        addControl("GDR", winSize.width - 315.f, menu_selector(VisualGapsPlayLayer::onVGGDRImport));
         addControl("AUTO", winSize.width - 270.f, menu_selector(VisualGapsPlayLayer::onVGAuto));
         addControl("NEXT", winSize.width - 225.f, menu_selector(VisualGapsPlayLayer::onVGNextClick));
         addControl("REC", winSize.width - 180.f, menu_selector(VisualGapsPlayLayer::onVGRecord));
@@ -545,7 +554,31 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
         beginNextAutoSweep();
     }
 
+    void onVGGDRImport(CCObject*) {
+        auto& player = getMacroPlayer();
+        if (!player.load(GDR_IMPORT_FILE)) {
+            FLAlertLayer::create(
+                "Visual Gaps",
+                "Copy your xdBot macro into the Geode save folder and name it xdBot-import.gdr, then press GDR again.",
+                "OK"
+            )->show();
+            return;
+        }
+        g_useGDRImport = true;
+        getGapAnalyzer().clear();
+        g_simulationTrace.clear();
+        player.start();
+        resetMacroTick();
+        this->resetLevel();
+        FLAlertLayer::create(
+            "Visual Gaps",
+            "xdBot macro imported. Playback started. This file contains inputs only, so route verification still needs to be recorded in-game.",
+            "OK"
+        )->show();
+    }
+
     void onVGRecord(CCObject*) {
+        g_useGDRImport = false;
         auto& recorder = getMacroRecorder();
         if (recorder.isRecording()) {
             saveLastMacro();

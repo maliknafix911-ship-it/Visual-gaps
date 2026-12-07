@@ -377,6 +377,17 @@ class $modify(VisualGapsBaseLayer, GJBaseGameLayer) {
             g_macroInjecting = true;
 
             for (auto const& input : inputs) {
+                if (input.button == 1) {
+                    g_gdSimulatorHeld = input.pressed;
+                } else {
+                    g_gdBuildReport.fullySupported = false;
+                    if (g_gdBuildReport.limitations.find("unmodeled button input") == std::string::npos) {
+                        if (!g_gdBuildReport.limitations.empty())
+                            g_gdBuildReport.limitations += ", ";
+                        g_gdBuildReport.limitations += "unmodeled button input";
+                    }
+                }
+
                 if (
                     input.pressed &&
                     analyzer.isAttemptActive() &&

@@ -385,8 +385,8 @@ class $modify(VisualGapsPlayLayer, PlayLayer) {
 
         // Expand hazards by the current player's complete collision half-extents.
         auto hazards = m_fields->scanner.getDangerPolygons(
-            playerObjectRect.size.width * 0.5f,
-            playerObjectRect.size.height * 0.5f,
+            m_player1,
+            m_levelSettings && m_levelSettings->m_fixRadiusCollision,
             2.f
         );
 

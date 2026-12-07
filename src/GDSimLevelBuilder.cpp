@@ -106,7 +106,7 @@ void fillSettings(
 
     settings.startMini = levelSettings
         ? levelSettings->m_startMini
-        : (player && player->m_isMini);
+        : (player && player->m_vehicleSize != 1.f);
     settings.startUpsideDown = levelSettings
         ? levelSettings->m_isFlipped
         : (player && player->m_isUpsideDown);
